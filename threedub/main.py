@@ -35,6 +35,7 @@ output filename ends with .3w, or conversion is specifically requested.
     ap.add_argument("-c", "--console", dest="console", default=False, action="store_true", help="Open a console for direct communication.")
     ap.add_argument("-u", "--unlock", dest="unlock", default=False, action="store_true", help="Unlock filament")
     ap.add_argument("-F", "--firmware", dest="firmware", default=False, action="store_true", help="Write firmware (exclusive with other options)")
+    ap.add_argument("-j", "--jog", dest="jog", default=False, help="Jog axis. <[x|y|z]><[+|-]><mm>")
     return ap
 
 
@@ -150,7 +151,7 @@ def threedub(argv=None):
         return 1
 
     # Check for print handler
-    if args.start_print or args.status or args.console or args.unlock or args.firmware:
+    if args.start_print or args.status or args.console or args.unlock or args.firmware or args.jog or args.calibrate:
         log.debug("Using '{}' as print device".format(args.device))
         printcls = PrinterInterface.model_handler(args.model)
         log.debug("Found handler for model '{}'".format(args.model))
@@ -179,6 +180,9 @@ def threedub(argv=None):
     # Status?
     if args.status:
         print printhandler.status(args.raw)
+
+    if args.jog:
+        printhandler.jog(args.jog)
 
     # Process file and write it if we're not just printing
     # If output file is same as input, don't update it unless user specified the name

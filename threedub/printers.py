@@ -593,6 +593,8 @@ class DaVinciJr10(PrinterInterface):
         self.config_cmd("pdc:[7264]")
         self.config_cmd("pde:[8046]")
 
+    def jog(self, jog):
+        self.action_cmd('home')
     def write_firmware(self, filename):
         """
         Print the given data or file.
