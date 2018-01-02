@@ -184,6 +184,9 @@ def threedub(argv=None):
     if args.jog:
         printhandler.jog(args.jog)
 
+    if args.calibrate:
+        printhandler.calibrate()
+
     # Process file and write it if we're not just printing
     # If output file is same as input, don't update it unless user specified the name
     if args.infile:

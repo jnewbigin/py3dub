@@ -595,6 +595,19 @@ class DaVinciJr10(PrinterInterface):
 
     def jog(self, jog):
         self.action_cmd('home')
+
+    def calibrate(self):
+        self.writeline("XYZv3/action=calibratejr:new")
+        print "Press button 1 (lower calibration sensor)"
+        # wait for 'y' to continue...
+        # or is there a status to read this?
+        self.writeline("XYZv3/action=calibratejr:detectorok")
+        with self.connect() as conn:
+            conn.writeline("XYZv3/action=calibratejr:getdata")
+            data = self.read_response(conn, '$')
+        print data
+        self.writeline("XYZv3/action=calibratejr:release")
+
     def write_firmware(self, filename):
         """
         Print the given data or file.
