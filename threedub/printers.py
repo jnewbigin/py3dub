@@ -6,6 +6,7 @@ import logging
 import time
 import sys
 import json
+import socket
 from io import BytesIO
 from threading import Thread, Event
 from Queue import Queue, Empty
@@ -220,6 +221,136 @@ class ConnectionError(Exception):
 class PrinterError(Exception):
     pass
 
+class NetworkConnection(Thread):
+    def __init__(self, device, callback=None, drain=False):
+        super(NetworkConnection, self).__init__()
+        self.hostname = device
+        self.socket = False
+        self.fd = False
+        self._inq = Queue()
+        self.callback = callback
+        self._drain = drain
+        self.event = Event()
+
+    def __enter__(self):
+        self.open()
+        if self._drain:
+            self.drain()
+        return self
+
+    def __exit__(self, exc, msg, tb):
+        if exc:
+            log.error("Exiting with exception: {} {}".format(exc, msg))
+        self.close()
+
+    def run(self):
+        log.debug("Starting reader thread")
+        try:
+            while not self.event.is_set() and self.ser.isOpen():
+                log.debug("checking...")
+                avail = self.ser.inWaiting()
+                log.debug("{} bytes available".format(avail))
+                if not avail:
+                    log.debug("Sleeping")
+                    self.event.wait(0.1)
+                else:
+                    line = None
+                    buf = ""
+                    while avail and self.ser.isOpen():
+                        log.debug("{} bytes avail".format(avail))
+                        try:
+                            buf += self.ser.read(avail)
+                            log.debug("serial readline gave us: {!r}".format(line))
+                            while '\n' in buf:
+                                pos = buf.index('\n')+1
+                                avail -= pos
+                                line = buf[:pos]
+                                buf = buf[pos:]
+                                log.debug("got line {!r}".format(line))
+                                if callable(self.callback):
+                                    log.debug("calling callback")
+                                    self.callback(line)
+                                else:
+                                    log.debug("putting {}".format(line))
+                                    self._inq.put(line)
+                        except Exception as e:
+                            log.debug("Serial read failed")
+                            line = ""
+            log.debug("Exited. Network: {}, Event: {}".format(self.ser.isOpen(), self.event.is_set()))
+        except Exception as e:
+            log.exception("Failed to read from network device")
+
+    def open(self):
+        if self.socket:
+            self.socket.close()
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.socket.connect((self.hostname, 9100))
+        self.fd = self.socket.makefile()
+
+    def close(self):
+        log.debug("Close called")
+        if self.fd:
+            self.fd.close()
+            self.fd = False
+        if self.socket:
+            self.socket.close()
+            self.socket = False
+
+    def drain(self):
+        log.debug("Drain...")
+        line = None
+        while line is None or line:
+            line = self.readline()
+
+    def clear(self):
+        log.debug("Clearing buffer")
+        data = None
+        while data is None or data:
+            data = self.drain()
+            if data:
+                log.debug("Cleared line {!r}".format(data))
+
+    def dumpformat(self, string):
+        if len(string) > 32:
+            #out = self.hexformat(string[:16]) + "..." + self.hexformat(string[-16:])
+            out = "{!r}".format(string[:16] + "..." + string[-16:])
+        else:
+            out = repr(string)
+        return out
+ 
+    def write(self, data):
+        log.debug(">>> {} bytes".format(len(data)))
+        self.socket.send(data)
+
+    def writeline(self, data):
+        self.write(data+"\n")
+
+    def readline(self):
+        return self.fd.readline()
+
+    def wait_for_ok(self, expect="ok"):
+        log.debug("waiting for ok")
+        resp = self.socket.makefile().readline()
+        if not resp or resp.strip() != "ok":
+            raise Exception("Expected token not found: {}".format(expect))
+
+    def readlines(self, expect=None):
+        buf = ""
+        line = None
+        while line is None or line:
+            line = self.readline()
+            log.debug("read line {!r}...".format(line))
+            if line:
+                buf += line
+                log.debug("buf is now {!r}".format(buf))
+                if line.strip() == expect:
+                    log.debug("Token found")
+                    break
+                elif line.strip() == "E0":
+                    return buf
+        return buf
+
+
 class SerialConnection(Thread):
     def __init__(self, device, callback=None, drain=False):
         super(SerialConnection, self).__init__()
@@ -386,7 +517,10 @@ class DaVinciJr10(PrinterInterface):
         sys.stdout.write(line)
 
     def connect(self, callback=None):
-        return SerialConnection(self.device, callback, drain=True)
+        if self.device[0] == '/':
+            return SerialConnection(self.device, callback, drain=True)
+        else:
+            return NetworkConnection(self.device, callback)
 
     def console(self):
         with self.connect(self._console_print) as h:
