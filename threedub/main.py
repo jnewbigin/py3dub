@@ -35,7 +35,7 @@ output filename ends with .3w, or conversion is specifically requested.
     ap.add_argument("-c", "--console", dest="console", default=False, action="store_true", help="Open a console for direct communication.")
     ap.add_argument("-u", "--unlock", dest="unlock", default=False, action="store_true", help="Unlock filament")
     ap.add_argument("-F", "--firmware", dest="firmware", default=False, action="store_true", help="Write firmware (exclusive with other options)")
-    ap.add_argument("-j", "--jog", dest="jog", default=False, help="Jog axis. <[x|y|z]><[+|-]><mm>")
+    ap.add_argument("-j", "--jog", dest="jog", default=False, help="Jog axis. home|<[x|y|z]><[+|-]><mm>")
     return ap
 
 
