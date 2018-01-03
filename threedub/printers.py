@@ -618,6 +618,7 @@ class DaVinciJr10(PrinterInterface):
         elif match:
             json = 'jog:{{"axis":"{}","dir":"{}","len":"{}"}}'.format(match.group('axis'), match.group('direction'), match.group('distance'))
             log.debug("Jog command {}".format(json))
+            self.action_cmd(json)
         else:
             raise Exception("Invalid jog command: {}".format(jog))
 

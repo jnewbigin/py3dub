@@ -165,12 +165,12 @@ def threedub(argv=None):
         printhandler = printcls(args.device)
 
     # No input file or status query; show help
-    if not args.infile and not args.status and not args.console and not args.unlock and not args.firmware:
-        ap.print_help()
+    if not args.infile and not args.status and not args.console and not args.unlock and not args.firmware and not args.jog:
+        print "Must specify a file to process or action to perform"
         return 0
 
     if args.firmware and (not args.infile or args.status or args.console or args.unlock):
-        ap.print_help()
+        print "Firmware update must be performed without any other options"
         return 0
 
     if printhandler and args.console:
