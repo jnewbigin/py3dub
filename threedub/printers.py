@@ -13,6 +13,7 @@ from Queue import Queue, Empty
 from datetime import datetime, timedelta
 from .filepath import FilePath
 from .bases import PrinterInterface
+import detect
 
 log = logging.getLogger(__name__)
 
@@ -232,6 +233,9 @@ class NetworkConnection(Thread):
         self._drain = drain
         self.event = Event()
 
+        if self.hostname == "auto":
+            self.detect()
+
     def __enter__(self):
         self.open()
         if self._drain:
@@ -279,6 +283,15 @@ class NetworkConnection(Thread):
             log.debug("Exited. Network: {}, Event: {}".format(self.ser.isOpen(), self.event.is_set()))
         except Exception as e:
             log.exception("Failed to read from network device")
+
+    def detect(self):
+        # Use UDP broadcast to find the printer
+        try:
+            data = detect.detect_mini_w()
+            self.hostname = data['ip_address']
+        except:
+            print "Unable to auto detect"
+            raise
 
     def open(self):
         if self.socket:
