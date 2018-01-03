@@ -7,6 +7,7 @@ import time
 import sys
 import json
 import socket
+import re
 from io import BytesIO
 from threading import Thread, Event
 from Queue import Queue, Empty
@@ -607,7 +608,15 @@ class DaVinciJr10(PrinterInterface):
         self.config_cmd("pde:[8046]")
 
     def jog(self, jog):
-        self.action_cmd('home')
+        pattern = r'^(?P<axis>[x-z])(?P<direction>[-+])(?P<distance>[0-9]+)$'
+        match = re.match(pattern, jog)
+        if jog == "home":
+            self.action_cmd(jog)
+        elif match:
+            json = 'jog:{{"axis":"{}","dir":"{}","len":"{}"}}'.format(match.group('axis'), match.group('direction'), match.group('distance'))
+            log.debug("Jog command {}".format(json))
+        else:
+            raise Exception("Invalid jog command: {}".format(jog))
 
     def calibrate(self):
         self.writeline("XYZv3/action=calibratejr:new")
