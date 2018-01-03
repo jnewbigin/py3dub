@@ -36,6 +36,10 @@ output filename ends with .3w, or conversion is specifically requested.
     ap.add_argument("-u", "--unlock", dest="unlock", default=False, action="store_true", help="Unlock filament")
     ap.add_argument("-F", "--firmware", dest="firmware", default=False, action="store_true", help="Write firmware (exclusive with other options)")
     ap.add_argument("-j", "--jog", dest="jog", default=False, help="Jog axis. home|<[x|y|z]><[+|-]><mm>")
+    ap.add_argument("-K", "--calibrate", dest="calibrate", default=False, action="store_true", help="Perform autoleveling calibration")
+    ap.add_argument("-P", "--pause", dest="pause", default=False, action="store_true", help="Pause printing")
+    ap.add_argument("-R", "--resume", dest="resume", default=False, action="store_true", help="Resume printing")
+    ap.add_argument("-C", "--cancel", dest="cancel", default=False, action="store_true", help="Cancel printing")
     return ap
 
 
@@ -151,7 +155,7 @@ def threedub(argv=None):
         return 1
 
     # Check for print handler
-    if args.start_print or args.status or args.console or args.unlock or args.firmware or args.jog or args.calibrate:
+    if args.start_print or args.status or args.console or args.unlock or args.firmware or args.jog or args.calibrate or args.pause or args.resume or args.cancel:
         log.debug("Using '{}' as print device".format(args.device))
         printcls = PrinterInterface.model_handler(args.model)
         log.debug("Found handler for model '{}'".format(args.model))
@@ -183,6 +187,15 @@ def threedub(argv=None):
 
     if args.jog:
         printhandler.jog(args.jog)
+
+    if args.pause:
+        printhandler.pause()
+
+    if args.resume:
+        printhandler.resume()
+
+    if args.cancel:
+        printhandler.cancel()
 
     if args.calibrate:
         printhandler.calibrate()

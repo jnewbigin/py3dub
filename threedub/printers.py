@@ -589,13 +589,16 @@ class DaVinciJr10(PrinterInterface):
             return self.generic_cmd(conn, self.ConfigCmd, value)
 
     def pause(self):
-        self.writeline(self.PauseCmd)
+        with self.connect() as conn:
+            conn.writeline(self.PauseCmd)
 
     def resume(self):
-        self.writeline(self.ResumeCmd)
+        with self.connect() as conn:
+            conn.writeline(self.ResumeCmd)
 
     def cancel(self):
-        self.writeline(self.CancelCmd)
+        with self.connect() as conn:
+            conn.writeline(self.CancelCmd)
 
     def _print_reader(self, line):
         if not line.strip().startswith("ok"):
