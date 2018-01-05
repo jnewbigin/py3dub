@@ -622,6 +622,12 @@ class DaVinciJr10(PrinterInterface):
         else:
             raise Exception("Invalid jog command: {}".format(jog))
 
+    def load(self):
+        self.action_cmd('load:new')
+
+    def unload(self):
+        self.action_cmd('unload:new')
+
     def calibrate(self):
         self.writeline("XYZv3/action=calibratejr:new")
         print "Press button 1 (lower calibration sensor)"

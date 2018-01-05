@@ -40,6 +40,8 @@ output filename ends with .3w, or conversion is specifically requested.
     ap.add_argument("-P", "--pause", dest="pause", default=False, action="store_true", help="Pause printing")
     ap.add_argument("-R", "--resume", dest="resume", default=False, action="store_true", help="Resume printing")
     ap.add_argument("-C", "--cancel", dest="cancel", default=False, action="store_true", help="Cancel printing")
+    ap.add_argument("-L", "--load", dest="load", default=False, action="store_true", help="Load filament")
+    ap.add_argument("-U", "--unload", dest="unload", default=False, action="store_true", help="Unload filament")
     return ap
 
 
@@ -155,7 +157,7 @@ def threedub(argv=None):
         return 1
 
     # Check for print handler
-    if args.start_print or args.status or args.console or args.unlock or args.firmware or args.jog or args.calibrate or args.pause or args.resume or args.cancel:
+    if args.start_print or args.status or args.console or args.unlock or args.firmware or args.jog or args.calibrate or args.pause or args.resume or args.cancel or args.load or args.unload:
         log.debug("Using '{}' as print device".format(args.device))
         printcls = PrinterInterface.model_handler(args.model)
         log.debug("Found handler for model '{}'".format(args.model))
@@ -165,7 +167,7 @@ def threedub(argv=None):
         printhandler = printcls(args.device)
 
     # No input file or status query; show help
-    if not args.infile and not args.status and not args.console and not args.unlock and not args.firmware and not args.jog:
+    if not args.infile and not args.status and not args.console and not args.unlock and not args.firmware and not args.jog and not args.load and not args.unload:
         print "Must specify a file to process or action to perform"
         return 0
 
@@ -187,6 +189,12 @@ def threedub(argv=None):
 
     if args.jog:
         printhandler.jog(args.jog)
+
+    if args.load:
+        printhandler.load()
+
+    if args.unload:
+        printhandler.unload()
 
     if args.pause:
         printhandler.pause()
