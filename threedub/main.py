@@ -31,7 +31,7 @@ output filename ends with .3w, or conversion is specifically requested.
     ap.add_argument("-e", "--device", default="/dev/ttyACM0", help="Printer device name or address")
     ap.add_argument("-q", "--status", dest="status", default=False, action="store_true", help="Show printer status")
     ap.add_argument("-r", "--raw", dest="raw", default=False, action="store_true", help="Show raw status values")
-    ap.add_argument("-p", "--print", dest="start_print", default=False, action="store_true", help="Print the file to the named device (in addition to encoding and translating) (default: /dev/ttyACM0)")
+    ap.add_argument("-p", "--print", dest="start_print", default=False, action="store_true", help="Print the file to the named device (in addition to encoding and translating)")
     ap.add_argument("-c", "--console", dest="console", default=False, action="store_true", help="Open a console for direct communication.")
     ap.add_argument("-u", "--unlock", dest="unlock", default=False, action="store_true", help="Unlock filament")
     ap.add_argument("-F", "--firmware", dest="firmware", default=False, action="store_true", help="Write firmware (exclusive with other options)")
@@ -167,7 +167,7 @@ def threedub(argv=None):
         printhandler = printcls(args.device)
 
     # No input file or status query; show help
-    if not args.infile and not args.status and not args.console and not args.unlock and not args.firmware and not args.jog and not args.load and not args.unload:
+    if not args.infile and not args.status and not args.console and not args.unlock and not args.firmware and not args.jog and not args.load and not args.unload and not args.calibrate and not args.pause and not args.resume and not args.cancel:
         print "Must specify a file to process or action to perform"
         return 0
 
@@ -234,3 +234,5 @@ def threedub(argv=None):
             print_file = ThreeWFile(intermediate)
             print_data = print_file.encrypt()
         printhandler.print_data(args.outfile, print_data)
+
+threedub(sys.argv[1:])

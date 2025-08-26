@@ -51,14 +51,17 @@ def detect_mini_w():
             raise Exception("Timeout. Unable to find daVinci Mini 1w")
         if now - last_send_time > 10:
             s.sendto(payload, (broadcast, send_port))
+            last_send_time = now
+            time.sleep(1)
 
         try:
-            data, addr = send_s.recvfrom(1024)
-            print "received message:", data
+            data, addr = s.recvfrom(1024)
+            log.debug("received message: {}".format(data))
             r = decode_payload(data)
             if r:
                 return r
         except:
+            log.debug("No data, sleeping")
             time.sleep(1)
 
     

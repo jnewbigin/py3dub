@@ -186,9 +186,9 @@ class XYZStatus(object):
             classes.extend(cls.__subclasses__())
         for key, data in self.Keys.items():
             for c in subclss:
-                print "Checking {} for {}".format(c, key)
+                #print "Checking {} for {}".format(c, key)
                 if c.key == key:
-                    print "Selected {}".format(c)
+                    #print "Selected {}".format(c)
                     subcls = c
                     break
             else:
@@ -506,8 +506,8 @@ class SerialConnection(Thread):
 
 
 
-class DaVinciJr10(PrinterInterface):
-    name = "davincijr"
+class DaVinciMini(PrinterInterface):
+    name = "davincimini"
     QueryCmd = "XYZv3/query={}"
     ActionCmd = "XYZv3/action={}"
     ConfigCmd = "XYZv3/config={}"
@@ -628,17 +628,30 @@ class DaVinciJr10(PrinterInterface):
     def unload(self):
         self.action_cmd('unload:new')
 
+    def wait_for_status(self, status):
+        print "Wait for status is NYI. Press Enter"
+        sys.stdin.readline()
+
     def calibrate(self):
-        self.writeline("XYZv3/action=calibratejr:new")
-        print "Press button 1 (lower calibration sensor)"
+        self.wait_for_status("x1")
+        self.action_cmd('calibratejr:new')
+        self.wait_for_status("x2")
+        print "Press button 1 on the DaVinci Mini extruder to lower the calibration sensor"
+        print "Press Enter to continue"
+        sys.stdin.readline()
         # wait for 'y' to continue...
         # or is there a status to read this?
-        self.writeline("XYZv3/action=calibratejr:detectorok")
+        self.action_cmd('calibratejr:detectorok')
+        self.wait_for_status("x3")
+
+        # Do we need to wait
+
         with self.connect() as conn:
             conn.writeline("XYZv3/action=calibratejr:getdata")
             data = self.read_response(conn, '$')
         print data
-        self.writeline("XYZv3/action=calibratejr:release")
+        self.action_cmd("calibratejr:release")
+        self.wait_for_status("x4")
 
     def write_firmware(self, filename):
         """
