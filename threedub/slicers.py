@@ -10,9 +10,9 @@ class Slic3r(Slicer):
         or contain "Slic3r"
         """
         for stmt in gcode.headers:
-            if "Slic3r" in stmt.line:
+            if "Slic3r".encode() in stmt.line:
                 return True
-            elif "filament_used =" in stmt.line:
+            elif "filament_used =".encode() in stmt.line:
                 return True
         return False
 
@@ -49,7 +49,7 @@ class XYZSlicer(Slicer):
         Look for 'total_filament'
         """
         for stmt in gcode.headers:
-            if "total_filament" in stmt.line:
+            if "total_filament".encode() in stmt.line:
                 return True
         return False
 
@@ -86,7 +86,7 @@ class Cura(Slicer):
         or contain "Slic3r"
         """
         for stmt in gcode.headers:
-            if "Filament used:" in stmt.line:
+            if "Filament used:".encode() in stmt.line:
                 return True
         return False
 
@@ -98,9 +98,9 @@ class Cura(Slicer):
         """
         values = {}
         for cmt in gcode.headers:
-            string = cmt.line.strip("; ")
+            string = cmt.line.strip("; ".encode())
             # Cura splits on :
-            parts = [s.strip() for s in string.split(":", 1)]
+            parts = [s.strip() for s in string.split(":".encode(), 1)]
             if len(parts) > 1:
                 values[parts[0]] = parts[1]
         return values

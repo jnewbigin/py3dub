@@ -1,0 +1,28 @@
+[build-system]
+requires = ["poetry-core>=1.8.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+name = "threedub"
+version = "0.1"
+description = "Python port of ThreeDubber"
+readme = "README.md"
+package-mode = false
+
+# If your package dir is top-level `threedub/` (no src/ layout), this is enough:
+packages = [{ include = "threedub" }]
+
+[tool.poetry.dependencies]
+# Adjust the Python range as needed for your project/runtime
+python = ">=3.10"
+pycryptodome = "*"
+Padding = "*"
+serial = "^0.0.97"
+
+[tool.poetry.group.dev.dependencies]
+nose = "*"
+black = "^25.1.0"
+
+[tool.poetry.scripts]
+threedub = "threedub.main:threedub"
+

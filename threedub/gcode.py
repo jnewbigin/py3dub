@@ -59,12 +59,12 @@ class GCodeFile(object):
     @classmethod
     def from_string(cls, string):
         gcode = [] 
-        for line in BytesIO(string):
+        for line in BytesIO(string.encode()):
             line = line.strip()
             if not line:
                 gcode.append(GCodeBlankLine())
                 continue
-            if line.startswith(";"):
+            if line.startswith(";".encode()):
                 gcode.append(GCodeComment.from_string(line))
             elif line:
                 gcode.append(GCodeStatement.from_string(line))
@@ -87,14 +87,35 @@ class GCodeFile(object):
         """
         Return the content of the GCode file as a string.
         """
-        return os.linesep.join(str(s) for s in self.statements)
+        statements = []
+        for s in self.statements:
+            if isinstance(s, GCodeComment):
+                s = s.line
+            elif isinstance(s, GCodeStatement):
+                s = s.statement
+            else:
+                s = str(s)
+
+            if not isinstance(s, str):
+                s = s.decode()
+
+            statements.append(s)
+
+        r = os.linesep.join(statements)
+        return r
+
 
     @property
     def header_text(self):
         """
         Return the headers of the file as a string.
         """
-        return os.linesep.join(map(str, self.headers))
+        r = []
+        for code in self.headers:
+            r.append(code.line.decode())
+
+        return os.linesep.join(r)
+
 
     @property
     def gcode_text(self):

@@ -10,11 +10,11 @@ import socket
 import re
 from io import BytesIO
 from threading import Thread, Event
-from Queue import Queue, Empty
+from queue import Queue, Empty
 from datetime import datetime, timedelta
 from .filepath import FilePath
 from .bases import PrinterInterface
-import detect
+from . import detect
 
 log = logging.getLogger(__name__)
 
@@ -76,14 +76,14 @@ class XYZStatusLine_s(XYZStatusLine):
 
     def __str__(self):
         lines = []
-        for key, value in sorted(self.value.items(), key=lambda p: p[0]):
+        for key, value in sorted(list(self.value.items()), key=lambda p: p[0]):
             flag = bool(value)
             if key == "sd":
                 lines.append("SD Card present: {}".format(flag))
             elif key == "eh":
                 lines.append("Supports Engraving: {}".format(flag))
             elif key == "dr":
-                for drname, dropen in value.items():
+                for drname, dropen in list(value.items()):
                     lines.append("Door open ({}): {}".format(drname, bool(dropen)))
             elif key == "of":
                 lines.append("Allows open filament: {}".format(flag))
@@ -104,7 +104,7 @@ class XYZStatusLine_list(XYZStatusLine):
             self.subval_names = []
         else:
             self.value = parts
-            self.subval_names = range(1, len(parts)+1)
+            self.subval_names = list(range(1, len(parts)+1))
 
 class XYZStatusLine_t(XYZStatusLine_list):
     key = "t"
@@ -184,7 +184,7 @@ class XYZStatus(object):
             cls = classes.pop(0)
             subclss.append(cls)
             classes.extend(cls.__subclasses__())
-        for key, data in self.Keys.items():
+        for key, data in list(self.Keys.items()):
             for c in subclss:
                 #print "Checking {} for {}".format(c, key)
                 if c.key == key:
@@ -197,8 +197,8 @@ class XYZStatus(object):
             self.instances[key] = inst
 
     def parse(self, data):
-        for line in BytesIO(data).readlines():
-            line = line.strip()
+        for line in BytesIO(data.encode()).readlines():
+            line = line.decode('utf-8').strip()
             if not line or line == "$":
                 continue
             log.debug("Parsing line: {}".format(line))
@@ -212,7 +212,7 @@ class XYZStatus(object):
 
     def __str__(self):
         lines = []
-        for key, status in self.data.items():
+        for key, status in list(self.data.items()):
             lines.append(str(status))
         return "\n".join(lines)
 
@@ -291,7 +291,7 @@ class NetworkConnection(Thread):
             data = detect.detect_mini_w()
             self.hostname = data['ip_address']
         except:
-            print "Unable to auto detect"
+            print("Unable to auto detect")
             raise
 
     def open(self):
@@ -334,7 +334,7 @@ class NetworkConnection(Thread):
  
     def write(self, data):
         log.debug(">>> {} bytes".format(len(data)))
-        self.socket.send(data)
+        self.socket.send(data.encode())
 
     def writeline(self, data):
         self.write(data+"\n")
@@ -539,8 +539,8 @@ class DaVinciMini(PrinterInterface):
     def console(self):
         with self.connect(self._console_print) as h:
             line = None
-            print "Starting direct console to {}. '.quit' to exit".format(self.device)
-            line = raw_input("")
+            print("Starting direct console to {}. '.quit' to exit".format(self.device))
+            line = input("")
             while line is None or line.strip() != ".quit":
                 if line.startswith("\\"):
                     line = line.strip()[1:]
@@ -550,7 +550,7 @@ class DaVinciMini(PrinterInterface):
                     h.write(line+"\r\n")
                 else:
                     h.writeline(line.strip())
-                line = raw_input("")
+                line = input("")
 
     def parse_status(self, string, raw):
         if not raw:
@@ -629,15 +629,15 @@ class DaVinciMini(PrinterInterface):
         self.action_cmd('unload:new')
 
     def wait_for_status(self, status):
-        print "Wait for status is NYI. Press Enter"
+        print("Wait for status is NYI. Press Enter")
         sys.stdin.readline()
 
     def calibrate(self):
         self.wait_for_status("x1")
         self.action_cmd('calibratejr:new')
         self.wait_for_status("x2")
-        print "Press button 1 on the DaVinci Mini extruder to lower the calibration sensor"
-        print "Press Enter to continue"
+        print("Press button 1 on the DaVinci Mini extruder to lower the calibration sensor")
+        print("Press Enter to continue")
         sys.stdin.readline()
         # wait for 'y' to continue...
         # or is there a status to read this?
@@ -649,7 +649,7 @@ class DaVinciMini(PrinterInterface):
         with self.connect() as conn:
             conn.writeline("XYZv3/action=calibratejr:getdata")
             data = self.read_response(conn, '$')
-        print data
+        print(data)
         self.action_cmd("calibratejr:release")
         self.wait_for_status("x4")
 
@@ -657,7 +657,7 @@ class DaVinciMini(PrinterInterface):
         """
         Print the given data or file.
         """
-        print "Firmware update disabled - highly experimental!"
+        print("Firmware update disabled - highly experimental!")
         return
 
         with open(filename, 'rb') as f:

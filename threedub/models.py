@@ -49,7 +49,7 @@ class DaVinciJr10(ModelTranslator):
             
         header = self.header_template.format(**meta)
         comments = []
-        for line in BytesIO(header):
+        for line in BytesIO(header.encode()):
             comments.append(GCodeComment(line.strip()))
         gcode.statements = comments + gcode.gcode
 
@@ -61,10 +61,10 @@ class DaVinciJr10(ModelTranslator):
         for code in gcode.statements:
             if not hasattr(code, "statement"):
                 continue
-            if code.statement.startswith("G0 "):
+            if code.statement.startswith("G0 ".encode()):
                 # DaVinci can't use G0's (Cura),
                 # so we make these G1's
-                code.statement = code.statement.replace("G0 ", "G1 ")
+                code.statement = code.statement.replace("G0 ".encode(), "G1 ".encode())
 
 class DaVinciMiniW(ModelTranslator):
     model = "davincimini"
@@ -126,7 +126,7 @@ class DaVinciMiniW(ModelTranslator):
             
         header = self.header_template.format(**meta)
         comments = []
-        for line in BytesIO(header):
+        for line in BytesIO(header.encode()):
             comments.append(GCodeComment(line.strip()))
         gcode.statements = comments + gcode.gcode
 
@@ -138,7 +138,7 @@ class DaVinciMiniW(ModelTranslator):
         for code in gcode.statements:
             if not hasattr(code, "statement"):
                 continue
-            if code.statement.startswith("G0 "):
+            if code.statement.startswith("G0 ".encode()):
                 # DaVinci can't use G0's (Cura),
                 # so we make these G1's
-                code.statement = code.statement.replace("G0 ", "G1 ")
+                code.statement = code.statement.replace("G0 ".encode(), "G1 ".encode())
