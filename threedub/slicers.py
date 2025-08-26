@@ -1,5 +1,6 @@
 from .bases import Slicer
 
+
 class Slic3r(Slicer):
     name = "slic3r"
     description = "Slic3r"
@@ -29,7 +30,7 @@ class Slic3r(Slicer):
             if len(parts) > 1:
                 values[parts[0]] = parts[1]
         return values
-        
+
     def metadata(self, gcode):
         info = self.header_values(gcode)
         meta = {}
@@ -70,12 +71,13 @@ class XYZSlicer(Slicer):
     def metadata(self, gcode):
         info = self.header_values(gcode)
         meta = {}
-        filament = info.get('total_filament', "1").split()[0]
+        filament = info.get("total_filament", "1").split()[0]
         if filament.endswith("mm"):
             filament = filament.replace("mm", "")
-        meta['total_filament'] = filament
+        meta["total_filament"] = filament
         return meta
-    
+
+
 class Cura(Slicer):
     name = "cura"
     description = "Ultimaker Cura"
@@ -89,7 +91,6 @@ class Cura(Slicer):
             if "Filament used:".encode() in stmt.line:
                 return True
         return False
-
 
     def header_values(self, gcode):
         """
@@ -108,9 +109,9 @@ class Cura(Slicer):
     def metadata(self, gcode):
         info = self.header_values(gcode)
         meta = {}
-        filament = info.get('Filament used', "1").split()[0]
+        filament = info.get("Filament used", "1").split()[0]
         if filament.endswith("m"):
             filament = filament.replace("m", "")
             filament = "{:.1f}".format(float(filament) * 1000.0)
-        meta['total_filament'] = filament
+        meta["total_filament"] = filament
         return meta

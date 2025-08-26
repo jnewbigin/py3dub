@@ -18,6 +18,7 @@ from . import detect
 
 log = logging.getLogger(__name__)
 
+
 class XYZStatusLine(object):
     key = None
 
@@ -42,7 +43,7 @@ class XYZStatusLine(object):
             self.subval_names = []
             self.value = line
         else:
-            nfields = line.count(',')+1
+            nfields = line.count(",") + 1
             if isinstance(self.subvals, dict) and nfields in self.subvals:
                 self.subval_names = self.subvals[nfields]
             else:
@@ -57,15 +58,15 @@ class XYZStatusLine(object):
             for n, obj in enumerate(self.value):
                 vals = vars(self).copy()
                 if n < len(self.subval_names):
-                    vals['index'] = self.subval_names[n]
+                    vals["index"] = self.subval_names[n]
                 else:
-                    vals['index'] = n
-                if vals['index'] is None:
+                    vals["index"] = n
+                if vals["index"] is None:
                     continue
-                vals['value'] = obj
+                vals["value"] = obj
                 s.append("{description} {index}: {value}".format(**vals))
             return "\n".join(s)
-        
+
 
 class XYZStatusLine_s(XYZStatusLine):
     key = "s"
@@ -104,16 +105,20 @@ class XYZStatusLine_list(XYZStatusLine):
             self.subval_names = []
         else:
             self.value = parts
-            self.subval_names = list(range(1, len(parts)+1))
+            self.subval_names = list(range(1, len(parts) + 1))
+
 
 class XYZStatusLine_t(XYZStatusLine_list):
     key = "t"
 
+
 class XYZStatusLine_w(XYZStatusLine_list):
     key = "w"
 
+
 class XYZStatusLine_X(XYZStatusLine_list):
     key = "X"
+
 
 class XYZStatusLine_f(XYZStatusLine_list):
     key = "f"
@@ -125,45 +130,59 @@ class XYZStatus(object):
         "b": ("bed_temperature", "Bed temperature", None),
         "c": ("k_value", "K value", None),
         "d": (
-            "job_progress", "Job progress",  None,
-            ["percentage", "elapsed time", "estimated time"]
+            "job_progress",
+            "Job progress",
+            None,
+            ["percentage", "elapsed time", "estimated time"],
         ),
         "e": ("error_status", "Error status", None),
-        "f": (
-            "filament_lengths", "Remaining filament", [],
-            ["color 1", "color 2"]
-        ),
+        "f": ("filament_lengths", "Remaining filament", [], ["color 1", "color 2"]),
         "i": ("serial_number", "Serial number", None),
         "j": (
-            "printer_state", "Printer status", [],
+            "printer_state",
+            "Printer status",
+            [],
             {
                 1: ["status"],
                 2: ["status", "substatus"],
-            }
+            },
         ),
         "L": (
-            "lifetimes", "Life left", [],
+            "lifetimes",
+            "Life left",
+            [],
             {
                 3: [None, "machine life", "extruder life"],
                 4: [None, "machine life", "extruder life", "last updated"],
-            }
+            },
         ),
         "n": (
-            "system_name", "System name", [],
+            "system_name",
+            "System name",
+            [],
         ),
         "o": (
-            "attributes", "System Attribute", [],
-            ["package size (/1024)", "t (unknown)", "c (unknown)", "auto leveling (+/-)"]
+            "attributes",
+            "System Attribute",
+            [],
+            [
+                "package size (/1024)",
+                "t (unknown)",
+                "c (unknown)",
+                "auto leveling (+/-)",
+            ],
         ),
         "p": ("model", "Model name", None),
         "s": ("status_flags", "Status flag", []),
         "t": ("extruder_temps", "Extruder temperature", []),
         "v": (
-            "os_version", "Versions", None,
+            "os_version",
+            "Versions",
+            None,
             {
                 1: ["firmware version"],
                 3: ["os version", "app version", "engine version"],
-            }
+            },
         ),
         "w": ("filament_serials", "Filament serial number", []),
         "h": ("pla_enabled", "PLA enabled", None),
@@ -186,9 +205,9 @@ class XYZStatus(object):
             classes.extend(cls.__subclasses__())
         for key, data in list(self.Keys.items()):
             for c in subclss:
-                #print "Checking {} for {}".format(c, key)
+                # print "Checking {} for {}".format(c, key)
                 if c.key == key:
-                    #print "Selected {}".format(c)
+                    # print "Selected {}".format(c)
                     subcls = c
                     break
             else:
@@ -198,7 +217,7 @@ class XYZStatus(object):
 
     def parse(self, data):
         for line in BytesIO(data.encode()).readlines():
-            line = line.decode('utf-8').strip()
+            line = line.decode("utf-8").strip()
             if not line or line == "$":
                 continue
             log.debug("Parsing line: {}".format(line))
@@ -220,8 +239,10 @@ class XYZStatus(object):
 class ConnectionError(Exception):
     pass
 
+
 class PrinterError(Exception):
     pass
+
 
 class NetworkConnection(Thread):
     def __init__(self, device, callback=None, drain=False):
@@ -266,8 +287,8 @@ class NetworkConnection(Thread):
                         try:
                             buf += self.ser.read(avail)
                             log.debug("serial readline gave us: {!r}".format(line))
-                            while '\n' in buf:
-                                pos = buf.index('\n')+1
+                            while "\n" in buf:
+                                pos = buf.index("\n") + 1
                                 avail -= pos
                                 line = buf[:pos]
                                 buf = buf[pos:]
@@ -281,7 +302,11 @@ class NetworkConnection(Thread):
                         except Exception as e:
                             log.debug("Serial read failed")
                             line = ""
-            log.debug("Exited. Network: {}, Event: {}".format(self.ser.isOpen(), self.event.is_set()))
+            log.debug(
+                "Exited. Network: {}, Event: {}".format(
+                    self.ser.isOpen(), self.event.is_set()
+                )
+            )
         except Exception as e:
             log.exception("Failed to read from network device")
 
@@ -289,7 +314,7 @@ class NetworkConnection(Thread):
         # Use UDP broadcast to find the printer
         try:
             data = detect.detect_mini_w()
-            self.hostname = data['ip_address']
+            self.hostname = data["ip_address"]
         except:
             print("Unable to auto detect")
             raise
@@ -326,18 +351,18 @@ class NetworkConnection(Thread):
 
     def dumpformat(self, string):
         if len(string) > 32:
-            #out = self.hexformat(string[:16]) + "..." + self.hexformat(string[-16:])
+            # out = self.hexformat(string[:16]) + "..." + self.hexformat(string[-16:])
             out = "{!r}".format(string[:16] + "..." + string[-16:])
         else:
             out = repr(string)
         return out
- 
+
     def write(self, data):
         log.debug(">>> {} bytes".format(len(data)))
         self.socket.send(data.encode())
 
     def writeline(self, data):
-        self.write(data+"\n")
+        self.write(data + "\n")
 
     def readline(self):
         return self.fd.readline()
@@ -405,8 +430,8 @@ class SerialConnection(Thread):
                         try:
                             buf += self.ser.read(avail)
                             log.debug("serial readline gave us: {!r}".format(line))
-                            while '\n' in buf:
-                                pos = buf.index('\n')+1
+                            while "\n" in buf:
+                                pos = buf.index("\n") + 1
                                 avail -= pos
                                 line = buf[:pos]
                                 buf = buf[pos:]
@@ -420,7 +445,11 @@ class SerialConnection(Thread):
                         except Exception as e:
                             log.debug("Serial read failed")
                             line = ""
-            log.debug("Exited. Serial: {}, Event: {}".format(self.ser.isOpen(), self.event.is_set()))
+            log.debug(
+                "Exited. Serial: {}, Event: {}".format(
+                    self.ser.isOpen(), self.event.is_set()
+                )
+            )
         except Exception as e:
             log.exception("Failed to read from serial device")
 
@@ -441,7 +470,7 @@ class SerialConnection(Thread):
         )
         if not self.ser.isOpen():
             raise PrinterError("Serial connection to {} failed".format(device))
-        #self.start()
+        # self.start()
 
     def close(self):
         log.debug("Close called")
@@ -465,19 +494,19 @@ class SerialConnection(Thread):
 
     def dumpformat(self, string):
         if len(string) > 32:
-            #out = self.hexformat(string[:16]) + "..." + self.hexformat(string[-16:])
+            # out = self.hexformat(string[:16]) + "..." + self.hexformat(string[-16:])
             out = "{!r}".format(string[:16] + "..." + string[-16:])
         else:
             out = repr(string)
         return out
- 
+
     def write(self, data):
         log.debug(">>> {} bytes".format(len(data)))
         self.ser.write(data)
         self.ser.flush()
 
     def writeline(self, data):
-        self.write(data+"\n")
+        self.write(data + "\n")
 
     def readline(self):
         return self.ser.readline()
@@ -505,7 +534,6 @@ class SerialConnection(Thread):
         return buf
 
 
-
 class DaVinciMini(PrinterInterface):
     name = "davincimini"
     QueryCmd = "XYZv3/query={}"
@@ -521,17 +549,16 @@ class DaVinciMini(PrinterInterface):
 
     def __init__(self, device="/dev/ttyACM0"):
         self.device = device
-       
+
     def hexformat(self, string):
         out = "".join("{:x}".format(ord(x)) for x in string)
         return out
 
-          
     def _console_print(self, line):
         sys.stdout.write(line)
 
     def connect(self, callback=None):
-        if self.device[0] == '/':
+        if self.device[0] == "/":
             return SerialConnection(self.device, callback, drain=True)
         else:
             return NetworkConnection(self.device, callback)
@@ -547,7 +574,7 @@ class DaVinciMini(PrinterInterface):
                     h.write(line)
                 elif line.startswith("."):
                     line = line.strip()[1:]
-                    h.write(line+"\r\n")
+                    h.write(line + "\r\n")
                 else:
                     h.writeline(line.strip())
                 line = input("")
@@ -611,22 +638,24 @@ class DaVinciMini(PrinterInterface):
         self.config_cmd("pde:[8046]")
 
     def jog(self, jog):
-        pattern = r'^(?P<axis>[x-z])(?P<direction>[-+])(?P<distance>[0-9]+)$'
+        pattern = r"^(?P<axis>[x-z])(?P<direction>[-+])(?P<distance>[0-9]+)$"
         match = re.match(pattern, jog)
         if jog == "home":
             self.action_cmd(jog)
         elif match:
-            json = 'jog:{{"axis":"{}","dir":"{}","len":"{}"}}'.format(match.group('axis'), match.group('direction'), match.group('distance'))
+            json = 'jog:{{"axis":"{}","dir":"{}","len":"{}"}}'.format(
+                match.group("axis"), match.group("direction"), match.group("distance")
+            )
             log.debug("Jog command {}".format(json))
             self.action_cmd(json)
         else:
             raise Exception("Invalid jog command: {}".format(jog))
 
     def load(self):
-        self.action_cmd('load:new')
+        self.action_cmd("load:new")
 
     def unload(self):
-        self.action_cmd('unload:new')
+        self.action_cmd("unload:new")
 
     def wait_for_status(self, status):
         print("Wait for status is NYI. Press Enter")
@@ -634,21 +663,23 @@ class DaVinciMini(PrinterInterface):
 
     def calibrate(self):
         self.wait_for_status("x1")
-        self.action_cmd('calibratejr:new')
+        self.action_cmd("calibratejr:new")
         self.wait_for_status("x2")
-        print("Press button 1 on the DaVinci Mini extruder to lower the calibration sensor")
+        print(
+            "Press button 1 on the DaVinci Mini extruder to lower the calibration sensor"
+        )
         print("Press Enter to continue")
         sys.stdin.readline()
         # wait for 'y' to continue...
         # or is there a status to read this?
-        self.action_cmd('calibratejr:detectorok')
+        self.action_cmd("calibratejr:detectorok")
         self.wait_for_status("x3")
 
         # Do we need to wait
 
         with self.connect() as conn:
             conn.writeline("XYZv3/action=calibratejr:getdata")
-            data = self.read_response(conn, '$')
+            data = self.read_response(conn, "$")
         print(data)
         self.action_cmd("calibratejr:release")
         self.wait_for_status("x4")
@@ -660,43 +691,49 @@ class DaVinciMini(PrinterInterface):
         print("Firmware update disabled - highly experimental!")
         return
 
-        with open(filename, 'rb') as f:
+        with open(filename, "rb") as f:
             data = f.read()
             size = os.fstat(f.fileno()).st_size - 16
             header = data[:16]
             body = data[16:]
             model = header.split("+")[0]
             newversion = header.split("+")[1]
-        log.info("Writing firmware for model {}, version {}, {} bytes".format(model, newversion, size))
+        log.info(
+            "Writing firmware for model {}, version {}, {} bytes".format(
+                model, newversion, size
+            )
+        )
         # Start upload
         with self.connect() as conn:
             opts = ""
-            cmd = self.FirmwareCmd.format(filename=os.path.basename(filename), size=size)
+            cmd = self.FirmwareCmd.format(
+                filename=os.path.basename(filename), size=size
+            )
             cmd += ",Downgrade"
             conn.writeline(cmd)
             conn.wait_for_ok()
             # Send file data
-            chunks = (len(body)+8191) / 8192
+            chunks = (len(body) + 8191) / 8192
             prev = ""
             blocksize = 8192
             for n in range(0, chunks):
                 log.debug("Sending file chunk {}/{}".format(n, chunks))
                 chunk = struct.pack(">l", n) + struct.pack(">l", blocksize)
-                start = 8192*n
-                chunk += body[start:start+8192]
+                start = 8192 * n
+                chunk += body[start : start + 8192]
                 chunk += "\x00\x00\x00\x00"
                 conn.write(chunk)
                 # Expect "ok\n"
                 conn.wait_for_ok()
             # Send finish; expect no response
             conn.write(self.UploadDidFinishCmd)
-            
+
     def print_data(self, filename, data=None, savetosd=False):
         """
         Print the given data or file.
         """
         if not data and os.path.exists(filename):
-            with open(filename, 'rb') as f:
+            with open(filename, "rb") as f:
                 data = f.read()
                 size = os.fstat(f.fileno()).st_size
         else:
@@ -712,14 +749,14 @@ class DaVinciMini(PrinterInterface):
             conn.writeline(cmd)
             conn.wait_for_ok()
             # Send file data
-            chunks = (len(data)+8191) / 8192
+            chunks = (len(data) + 8191) / 8192
             prev = ""
             blocksize = 8192
             for n in range(0, chunks):
                 log.debug("Sending file chunk {}/{}".format(n, chunks))
                 chunk = struct.pack(">l", n) + struct.pack(">l", blocksize)
-                start = 8192*n
-                chunk += data[start:start+8192]
+                start = 8192 * n
+                chunk += data[start : start + 8192]
                 chunk += "\x00\x00\x00\x00"
                 conn.write(chunk)
                 # Expect "ok\n"

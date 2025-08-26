@@ -5,6 +5,7 @@ from collections import namedtuple
 
 log = logging.getLogger(__name__)
 
+
 class GCodeBlankLine(object):
     def __str__(self):
         return ""
@@ -50,15 +51,16 @@ class GCodeStatement(object):
     def __str__(self):
         return self.statement
 
+
 class GCodeFile(object):
     @classmethod
     def from_file(cls, path):
-        with open(path, 'r') as f:
+        with open(path, "r") as f:
             return cls.from_string(f.read())
 
     @classmethod
     def from_string(cls, string):
-        gcode = [] 
+        gcode = []
         for line in BytesIO(string.encode()):
             line = line.strip()
             if not line:
@@ -69,7 +71,6 @@ class GCodeFile(object):
             elif line:
                 gcode.append(GCodeStatement.from_string(line))
         return cls(gcode)
-
 
     def __init__(self, statements):
         self.statements = statements
@@ -104,7 +105,6 @@ class GCodeFile(object):
         r = os.linesep.join(statements)
         return r
 
-
     @property
     def header_text(self):
         """
@@ -115,7 +115,6 @@ class GCodeFile(object):
             r.append(code.line.decode())
 
         return os.linesep.join(r)
-
 
     @property
     def gcode_text(self):
@@ -130,5 +129,3 @@ class GCodeFile(object):
             for item in self.statements:
                 f.write(str(item))
                 f.write(os.linesep)
-
-

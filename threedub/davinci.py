@@ -9,10 +9,11 @@ from Crypto.Cipher import AES
 
 log = logging.getLogger(__name__)
 
+
 class ThreeWFile(object):
     @classmethod
     def from_file(cls, path):
-        with open(path, 'rb') as f:
+        with open(path, "rb") as f:
             return cls.from_string(f.read())
 
     @classmethod
@@ -43,10 +44,10 @@ class ThreeWFile(object):
 
         magic = "3DPFNKG13WTW"
         magic2 = struct.pack("8B", 1, 2, 0, 0, 0, 0, 18, 76)
-        blanks = chr(0)*4684
+        blanks = chr(0) * 4684
         tag = "TagEJ256"
         magic3 = struct.pack("4B", 0, 0, 0, 68)
-        crc32 = binascii.crc32(enc_text) & 0xffffffff
+        crc32 = binascii.crc32(enc_text) & 0xFFFFFFFF
         crcstr = struct.pack(">I", crc32)
         encrypted_header = self.encrypt_header()
         bio = BytesIO()
@@ -56,13 +57,13 @@ class ThreeWFile(object):
         bio.write(tag.encode())
         bio.write(magic3)
         bio.write(crcstr)
-        bio.write((chr(0)*(68 - len(crcstr))).encode())
+        bio.write((chr(0) * (68 - len(crcstr))).encode())
         log.debug("Length of encrypted header: {}".format(len(encrypted_header)))
         if len(encrypted_header) > (8192 - bio.tell()):
             log.error("Header is too big to fit file format!")
         bio.write(encrypted_header)
         left = 8192 - bio.tell()
-        bio.write((chr(0)*left).encode())
+        bio.write((chr(0) * left).encode())
         bio.write(enc_text)
         return bio.getvalue()
 
@@ -70,7 +71,5 @@ class ThreeWFile(object):
         self.gcode = gcode
 
     def write(self, path):
-        with open(path, 'wb') as f:
+        with open(path, "wb") as f:
             f.write(self.encrypt())
-
-

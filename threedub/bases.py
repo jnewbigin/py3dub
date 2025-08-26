@@ -28,6 +28,7 @@ class Slicer(object):
         """
         pass
 
+
 class PrinterInterface(object):
     @classmethod
     def implementations(cls):
@@ -50,7 +51,7 @@ class PrinterInterface(object):
         """
         Print the given data file
         """
-        with open(path, 'rb') as f:
+        with open(path, "rb") as f:
             self.print_data(path, f.read())
 
     def print_data(self, filename, data):
@@ -58,4 +59,3 @@ class PrinterInterface(object):
         Print the given data
         """
         pass
-

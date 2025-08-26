@@ -20,14 +20,18 @@ Firmware version\n
 Serial Number\n
 zeros
 """
+
+
 def decode_payload(payload):
-    parts = payload.split('\n')
+    parts = payload.split("\n")
     if parts[0] == "OK":
-        return {'ip_address'        : parts[1],
-                'tcp_port'          : parts[2],
-                'model'             : parts[3],
-                'firmware_version'  : parts[4],
-                'serial_number'     : parts[5]}
+        return {
+            "ip_address": parts[1],
+            "tcp_port": parts[2],
+            "model": parts[3],
+            "firmware_version": parts[4],
+            "serial_number": parts[5],
+        }
     return False
 
 
@@ -39,7 +43,7 @@ def detect_mini_w():
     broadcast = "192.168.2.255"
     payload = "XYZPRINTER"
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)  
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     s.setblocking(0)
 
     last_send_time = 0
@@ -57,15 +61,14 @@ def detect_mini_w():
         try:
             data, addr = s.recvfrom(1024)
             log.debug("received message: {}".format(data))
-            r = decode_payload(data.decode('utf-8'))
+            r = decode_payload(data.decode("utf-8"))
             if r:
                 return r
         except:
             log.debug("No data, sleeping")
             time.sleep(1)
 
-    
-    
+
 """
 23:54:26.702556 IP dhcp163.burdekin.newbigin.49338 > 192.168.2.255.18500: UDP, length 10
         0x0000:  4500 0026 790f 0000 8011 3ac5 c0a8 02a3  E..&y.....:.....

@@ -1,8 +1,8 @@
-
 import logging
 import os
 
 log = logging.getLogger(__name__)
+
 
 class FilePath(object):
     XYZ3wFile = ".3w"
@@ -24,4 +24,3 @@ class FilePath(object):
         if totype and not totype.startswith("."):
             totype = "." + totype
         self.path = os.path.splitext(self.path)[0] + totype
-        

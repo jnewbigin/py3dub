@@ -15,33 +15,148 @@ log = logging.getLogger(__name__)
 
 
 def build_argparse():
-    ap = ArgumentParser(description="""\
+    ap = ArgumentParser(
+        description="""\
 Convert and/or translate a gcode file for use with XYZPrinting 3D printers.
 
 The default behavior translates gcode headers, then encodes to .3w if the
 output filename ends with .3w, or conversion is specifically requested.
-""")
+"""
+    )
     ap.add_argument("infile", nargs="?", default="", help="Input file")
     ap.add_argument("outfile", nargs="?", default="", help="Output file")
     ap.add_argument("-d", "--debug", action="store_true", help="Debug logging")
-    ap.add_argument("-f", "--output-format", default=None, help="Output file type ({})".format(", ".join(sorted(FilePath.Types))))
-    ap.add_argument("-m", "--model", default="davincijr", help="Machine to translate headers for. Set to 'none' for no translation.")
-    ap.add_argument("-s", "--slicer", default="auto", help="Flavor of Slicer gcode being read. Tries to autodetect if not given.")
-    ap.add_argument("-l", "--list", default=False, action="store_true", help="List known models (for -m) and slicers (for -s)")
-    ap.add_argument("-e", "--device", default="/dev/ttyACM0", help="Printer device name or address")
-    ap.add_argument("-q", "--status", dest="status", default=False, action="store_true", help="Show printer status")
-    ap.add_argument("-r", "--raw", dest="raw", default=False, action="store_true", help="Show raw status values")
-    ap.add_argument("-p", "--print", dest="start_print", default=False, action="store_true", help="Print the file to the named device (in addition to encoding and translating)")
-    ap.add_argument("-c", "--console", dest="console", default=False, action="store_true", help="Open a console for direct communication.")
-    ap.add_argument("-u", "--unlock", dest="unlock", default=False, action="store_true", help="Unlock filament")
-    ap.add_argument("-F", "--firmware", dest="firmware", default=False, action="store_true", help="Write firmware (exclusive with other options)")
-    ap.add_argument("-j", "--jog", dest="jog", default=False, help="Jog axis. home|<[x|y|z]><[+|-]><mm>")
-    ap.add_argument("-K", "--calibrate", dest="calibrate", default=False, action="store_true", help="Perform autoleveling calibration")
-    ap.add_argument("-P", "--pause", dest="pause", default=False, action="store_true", help="Pause printing")
-    ap.add_argument("-R", "--resume", dest="resume", default=False, action="store_true", help="Resume printing")
-    ap.add_argument("-C", "--cancel", dest="cancel", default=False, action="store_true", help="Cancel printing")
-    ap.add_argument("-L", "--load", dest="load", default=False, action="store_true", help="Load filament")
-    ap.add_argument("-U", "--unload", dest="unload", default=False, action="store_true", help="Unload filament")
+    ap.add_argument(
+        "-f",
+        "--output-format",
+        default=None,
+        help="Output file type ({})".format(", ".join(sorted(FilePath.Types))),
+    )
+    ap.add_argument(
+        "-m",
+        "--model",
+        default="davincijr",
+        help="Machine to translate headers for. Set to 'none' for no translation.",
+    )
+    ap.add_argument(
+        "-s",
+        "--slicer",
+        default="auto",
+        help="Flavor of Slicer gcode being read. Tries to autodetect if not given.",
+    )
+    ap.add_argument(
+        "-l",
+        "--list",
+        default=False,
+        action="store_true",
+        help="List known models (for -m) and slicers (for -s)",
+    )
+    ap.add_argument(
+        "-e", "--device", default="/dev/ttyACM0", help="Printer device name or address"
+    )
+    ap.add_argument(
+        "-q",
+        "--status",
+        dest="status",
+        default=False,
+        action="store_true",
+        help="Show printer status",
+    )
+    ap.add_argument(
+        "-r",
+        "--raw",
+        dest="raw",
+        default=False,
+        action="store_true",
+        help="Show raw status values",
+    )
+    ap.add_argument(
+        "-p",
+        "--print",
+        dest="start_print",
+        default=False,
+        action="store_true",
+        help="Print the file to the named device (in addition to encoding and translating)",
+    )
+    ap.add_argument(
+        "-c",
+        "--console",
+        dest="console",
+        default=False,
+        action="store_true",
+        help="Open a console for direct communication.",
+    )
+    ap.add_argument(
+        "-u",
+        "--unlock",
+        dest="unlock",
+        default=False,
+        action="store_true",
+        help="Unlock filament",
+    )
+    ap.add_argument(
+        "-F",
+        "--firmware",
+        dest="firmware",
+        default=False,
+        action="store_true",
+        help="Write firmware (exclusive with other options)",
+    )
+    ap.add_argument(
+        "-j",
+        "--jog",
+        dest="jog",
+        default=False,
+        help="Jog axis. home|<[x|y|z]><[+|-]><mm>",
+    )
+    ap.add_argument(
+        "-K",
+        "--calibrate",
+        dest="calibrate",
+        default=False,
+        action="store_true",
+        help="Perform autoleveling calibration",
+    )
+    ap.add_argument(
+        "-P",
+        "--pause",
+        dest="pause",
+        default=False,
+        action="store_true",
+        help="Pause printing",
+    )
+    ap.add_argument(
+        "-R",
+        "--resume",
+        dest="resume",
+        default=False,
+        action="store_true",
+        help="Resume printing",
+    )
+    ap.add_argument(
+        "-C",
+        "--cancel",
+        dest="cancel",
+        default=False,
+        action="store_true",
+        help="Cancel printing",
+    )
+    ap.add_argument(
+        "-L",
+        "--load",
+        dest="load",
+        default=False,
+        action="store_true",
+        help="Load filament",
+    )
+    ap.add_argument(
+        "-U",
+        "--unload",
+        dest="unload",
+        default=False,
+        action="store_true",
+        help="Unload filament",
+    )
     return ap
 
 
@@ -60,6 +175,7 @@ output filename ends with .3w, or conversion is specifically requested.
 # Can combine:
 #  threedub --convert infile.gcode -o outfile.3w --translate xyz --gcode-start
 
+
 def list_support():
     # List model translators
     print("Models:")
@@ -77,6 +193,7 @@ def list_support():
     for t in sorted(FilePath.Types):
         print("  {}".format(t.replace(".", "")))
     print()
+
 
 def process_file(args):
     """
@@ -100,15 +217,17 @@ def process_file(args):
         outpath.file_type = args.output_format
         args.outfile = outpath.path
 
-    if args.output_format.replace(".", "") not in [t.replace(".", "") for t in FilePath.Types]:
+    if args.output_format.replace(".", "") not in [
+        t.replace(".", "") for t in FilePath.Types
+    ]:
         print("Unknown output format: {}".format(args.output_format), file=sys.stderr)
         return 1
 
     # Figure out what steps to take to get to output format
-    decode = (inpath.file_type == FilePath.XYZ3wFile)
+    decode = inpath.file_type == FilePath.XYZ3wFile
     gcodeformat = args.slicer
     model = args.model
-    encode = (args.output_format == FilePath.XYZ3wFile)
+    encode = args.output_format == FilePath.XYZ3wFile
 
     # Decode/open
     twfile = None
@@ -124,8 +243,14 @@ def process_file(args):
 
     # Translate
     if args.model != "none":
-        log.debug("Translating to model '{}' with slicer setting '{}'".format(args.model, args.slicer))
-        GCodeTranslator(args.model, args.slicer).translate(intermediate, filename=args.outfile)
+        log.debug(
+            "Translating to model '{}' with slicer setting '{}'".format(
+                args.model, args.slicer
+            )
+        )
+        GCodeTranslator(args.model, args.slicer).translate(
+            intermediate, filename=args.outfile
+        )
 
     # Encode/write
     if encode:
@@ -157,7 +282,20 @@ def threedub(argv=None):
         return 1
 
     # Check for print handler
-    if args.start_print or args.status or args.console or args.unlock or args.firmware or args.jog or args.calibrate or args.pause or args.resume or args.cancel or args.load or args.unload:
+    if (
+        args.start_print
+        or args.status
+        or args.console
+        or args.unlock
+        or args.firmware
+        or args.jog
+        or args.calibrate
+        or args.pause
+        or args.resume
+        or args.cancel
+        or args.load
+        or args.unload
+    ):
         log.debug("Using '{}' as print device".format(args.device))
         printcls = PrinterInterface.model_handler(args.model)
         log.debug("Found handler for model '{}'".format(args.model))
@@ -167,11 +305,26 @@ def threedub(argv=None):
         printhandler = printcls(args.device)
 
     # No input file or status query; show help
-    if not args.infile and not args.status and not args.console and not args.unlock and not args.firmware and not args.jog and not args.load and not args.unload and not args.calibrate and not args.pause and not args.resume and not args.cancel:
+    if (
+        not args.infile
+        and not args.status
+        and not args.console
+        and not args.unlock
+        and not args.firmware
+        and not args.jog
+        and not args.load
+        and not args.unload
+        and not args.calibrate
+        and not args.pause
+        and not args.resume
+        and not args.cancel
+    ):
         print("Must specify a file to process or action to perform")
         return 0
 
-    if args.firmware and (not args.infile or args.status or args.console or args.unlock):
+    if args.firmware and (
+        not args.infile or args.status or args.console or args.unlock
+    ):
         print("Firmware update must be performed without any other options")
         return 0
 
@@ -216,7 +369,11 @@ def threedub(argv=None):
         if args.infile != args.outfile or pathgiven:
             outfile.write(args.outfile)
         else:
-            log.info("Not overwriting input file: {}. If this is really what you want, specify the output file path".format(args.infile))
+            log.info(
+                "Not overwriting input file: {}. If this is really what you want, specify the output file path".format(
+                    args.infile
+                )
+            )
 
     # Unlock?
     if args.unlock:
@@ -234,5 +391,6 @@ def threedub(argv=None):
             print_file = ThreeWFile(intermediate)
             print_data = print_file.encrypt()
         printhandler.print_data(args.outfile, print_data)
+
 
 threedub(sys.argv[1:])

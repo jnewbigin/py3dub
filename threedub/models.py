@@ -6,6 +6,7 @@ from string import Formatter
 
 log = logging.getLogger(__name__)
 
+
 class DaVinciJr10(ModelTranslator):
     model = "davincijr"
     description = "XYZPrinting Da Vinci Jr. 1.0"
@@ -41,12 +42,18 @@ class DaVinciJr10(ModelTranslator):
         self.translate_gcode(gcode, meta)
 
     def translate_headers(self, gcode, meta):
-        names = [n[1] for n in Formatter().parse(self.header_template) if n[1] is not None]
+        names = [
+            n[1] for n in Formatter().parse(self.header_template) if n[1] is not None
+        ]
         for name in names:
             if not name in meta:
-                log.warning("GCode header value '{}' not found; default '{}' used".format(self.defaults[name]))
+                log.warning(
+                    "GCode header value '{}' not found; default '{}' used".format(
+                        self.defaults[name]
+                    )
+                )
                 meta[name] = self.defaults.get(name, None)
-            
+
         header = self.header_template.format(**meta)
         comments = []
         for line in BytesIO(header.encode()):
@@ -65,6 +72,7 @@ class DaVinciJr10(ModelTranslator):
                 # DaVinci can't use G0's (Cura),
                 # so we make these G1's
                 code.statement = code.statement.replace("G0 ".encode(), "G1 ".encode())
+
 
 class DaVinciMiniW(ModelTranslator):
     model = "davincimini"
@@ -118,12 +126,18 @@ class DaVinciMiniW(ModelTranslator):
         self.translate_gcode(gcode, meta)
 
     def translate_headers(self, gcode, meta):
-        names = [n[1] for n in Formatter().parse(self.header_template) if n[1] is not None]
+        names = [
+            n[1] for n in Formatter().parse(self.header_template) if n[1] is not None
+        ]
         for name in names:
             if not name in meta:
-                log.warning("GCode header value '{}' not found; default '{}' used".format(self.defaults[name]))
+                log.warning(
+                    "GCode header value '{}' not found; default '{}' used".format(
+                        self.defaults[name]
+                    )
+                )
                 meta[name] = self.defaults.get(name, None)
-            
+
         header = self.header_template.format(**meta)
         comments = []
         for line in BytesIO(header.encode()):
