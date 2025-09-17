@@ -1,11 +1,12 @@
-import logging
-import os
-import struct
 import binascii
-import Padding
-from .gcode import GCodeFile
+import logging
+import struct
 from io import BytesIO
+
+import Padding
 from Crypto.Cipher import AES
+
+from .gcode import GCodeFile
 
 log = logging.getLogger(__name__)
 
@@ -17,27 +18,27 @@ class ThreeWFile(object):
             return cls.from_string(f.read())
 
     @classmethod
-    def from_string(cls, string):
+    def from_string(cls, string : bytes):
         inst = cls()
         inst.decrypt(string)
         return inst
 
-    def decrypt(self, string):
+    def decrypt(self, string : bytes):
         enc_gcode = string[0x2000:]
         aes = AES.new("@xyzprinting.com@xyzprinting.com".encode(), mode=AES.MODE_ECB)
         gcode = aes.decrypt(enc_gcode)
-        self.gcode = GCodeFile.from_string(gcode)
+        self.gcode = GCodeFile.from_string(gcode.decode(encoding='utf-8'))
 
     def encrypt_header(self):
-        key = "@xyzprinting.com"
+        key = "@xyzprinting.com".encode()
         aes = AES.new(key, mode=AES.MODE_CBC)
         text = self.gcode.header_text
         header = Padding.appendPadding(text)
         return aes.encrypt(header.encode())
 
     def encrypt(self):
-        key = "@xyzprinting.com@xyzprinting.com"
-        aes = AES.new(key, mode=MODE_ECB)
+        key = "@xyzprinting.com@xyzprinting.com".encode()
+        aes = AES.new(key, mode=AES.MODE_ECB)
         fulltext = self.gcode.text
         padded = Padding.appendPadding(fulltext)
         enc_text = aes.encrypt(padded.encode())

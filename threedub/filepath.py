@@ -7,7 +7,7 @@ log = logging.getLogger(__name__)
 class FilePath(object):
     XYZ3wFile = ".3w"
     GCodeFile = ".gcode"
-    Types = set([XYZ3wFile, GCodeFile])
+    Types = {XYZ3wFile, GCodeFile}
 
     def __init__(self, path):
         self.path = path

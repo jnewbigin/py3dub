@@ -1,26 +1,29 @@
-import serial
+import json
+import logging
+import os
+import re
+import socket
 import stat
 import struct
-import os
-import logging
-import time
 import sys
-import json
-import socket
-import re
 from io import BytesIO
-from threading import Thread, Event
-from queue import Queue, Empty
-from datetime import datetime, timedelta
-from .filepath import FilePath
-from .bases import PrinterInterface
+from queue import Queue
+from socket import SocketIO
+from socket import socket as Socket
+from threading import Event, Thread
+from typing import ClassVar, Literal, Protocol, Optional
+
+import serial
+
 from . import detect
+from .bases import PrinterInterface
+from .filepath import FilePath
 
 log = logging.getLogger(__name__)
 
 
-class XYZStatusLine(object):
-    key = None
+class XYZStatusLine(Protocol):
+    key : ClassVar[str]
 
     def __init__(self, key, name, description, default=None, subvals=None):
         self.key = key
@@ -69,7 +72,7 @@ class XYZStatusLine(object):
 
 
 class XYZStatusLine_s(XYZStatusLine):
-    key = "s"
+    key : ClassVar[str] = "s"
 
     def parse(self, value):
         data = json.loads(value)
@@ -98,6 +101,8 @@ class XYZStatusLine_s(XYZStatusLine):
 
 
 class XYZStatusLine_list(XYZStatusLine):
+    key : ClassVar[str] = ""
+
     def parse(self, value):
         parts = value.split(",")
         if parts[0] == "1":
@@ -109,26 +114,26 @@ class XYZStatusLine_list(XYZStatusLine):
 
 
 class XYZStatusLine_t(XYZStatusLine_list):
-    key = "t"
+    key : ClassVar[str] = "t"
 
 
 class XYZStatusLine_w(XYZStatusLine_list):
-    key = "w"
+    key : ClassVar[str] = "w"
 
 
 class XYZStatusLine_X(XYZStatusLine_list):
-    key = "X"
+    key : ClassVar[str] = "X"
 
 
 class XYZStatusLine_f(XYZStatusLine_list):
-    key = "f"
+    key : ClassVar[str] = "f"
 
 
 class XYZStatus(object):
     Keys = {
         "4": ("ip_address", "IP Address", None),
         "b": ("bed_temperature", "Bed temperature", None),
-        "c": ("k_value", "K value", None),
+        "c": ("autolevel", "Auto-leveling data", None),
         "d": (
             "job_progress",
             "Job progress",
@@ -184,6 +189,7 @@ class XYZStatus(object):
                 3: ["os version", "app version", "engine version"],
             },
         ),
+        "V": ("Version", "Version", None),
         "w": ("filament_serials", "Filament serial number", []),
         "h": ("pla_enabled", "PLA enabled", None),
         "k": ("needs_calibration", "Needs calibration (for material type?)", None),
@@ -191,6 +197,7 @@ class XYZStatus(object):
         "X": ("nozzle_data", "Nozzle information", []),
         "m": ("m_unknown", "m", None),
         "l": ("language", "Language", None),
+        "z": ("z_value", "Z", None),
     }
 
     def __init__(self):
@@ -245,11 +252,11 @@ class PrinterError(Exception):
 
 
 class NetworkConnection(Thread):
-    def __init__(self, device, callback=None, drain=False):
+    def __init__(self, device : str, callback=None, drain=False):
         super(NetworkConnection, self).__init__()
         self.hostname = device
-        self.socket = False
-        self.fd = False
+        self.socket : Optional[Socket] = None
+        self.fd : SocketIO | Literal[False] = False
         self._inq = Queue()
         self.callback = callback
         self._drain = drain
@@ -322,7 +329,7 @@ class NetworkConnection(Thread):
     def open(self):
         if self.socket:
             self.socket.close()
-        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.socket = Socket(socket.AF_INET, socket.SOCK_STREAM)
         self.socket.connect((self.hostname, 9100))
         self.fd = self.socket.makefile()
 
@@ -357,12 +364,19 @@ class NetworkConnection(Thread):
             out = repr(string)
         return out
 
-    def write(self, data):
-        log.debug(">>> {} bytes".format(len(data)))
-        self.socket.send(data.encode())
+    def write(self, data: bytes):
+        if self.socket:
+            log.debug(">>> {} bytes".format(len(data)))
+            if isinstance(data, bytes):
+                self.socket.send(data)
+            else:
+                self.socket.send(data.encode())
+        else:
+            raise ConnectionError("Not connected to printer via network")
 
-    def writeline(self, data):
-        self.write(data + "\n")
+    def writeline(self, data: str):
+        payload = data + "\n"
+        self.write(payload.encode("utf-8"))
 
     def readline(self):
         return self.fd.readline()
@@ -500,7 +514,7 @@ class SerialConnection(Thread):
             out = repr(string)
         return out
 
-    def write(self, data):
+    def write(self, data: str):
         log.debug(">>> {} bytes".format(len(data)))
         self.ser.write(data)
         self.ser.flush()
@@ -544,6 +558,8 @@ class DaVinciMini(PrinterInterface):
     SaveToSD = ",SaveToSD"
     UploadDidFinishCmd = "XYZv3/uploadDidFinish"
     PauseCmd = "M84 P"
+    NozzleCleanCmd = "XYZv3/action=cleannozzle:new"
+    NozzleCleanCancelCmd = "XYZv3/action=cleannozzle:cancel"
     ResumeCmd = "M84 R"
     CancelCmd = "M84"
 
@@ -565,10 +581,11 @@ class DaVinciMini(PrinterInterface):
 
     def console(self):
         with self.connect(self._console_print) as h:
-            line = None
             print("Starting direct console to {}. '.quit' to exit".format(self.device))
-            line = input("")
-            while line is None or line.strip() != ".quit":
+            while True:
+                line = input("")
+                if line is None or line.strip() == ".quit":
+                    break
                 if line.startswith("\\"):
                     line = line.strip()[1:]
                     h.write(line)
@@ -577,7 +594,7 @@ class DaVinciMini(PrinterInterface):
                     h.write(line + "\r\n")
                 else:
                     h.writeline(line.strip())
-                line = input("")
+                print(self.read_response(h))
 
     def parse_status(self, string, raw):
         if not raw:
@@ -602,7 +619,7 @@ class DaVinciMini(PrinterInterface):
     def bare_cmd(self, conn, cmd):
         conn.writeline(cmd)
 
-    def read_response(self, conn, expect):
+    def read_response(self, conn, expect=None):
         log.debug("Reading response...")
         return conn.readlines(expect=expect)
 
@@ -626,6 +643,13 @@ class DaVinciMini(PrinterInterface):
     def cancel(self):
         with self.connect() as conn:
             conn.writeline(self.CancelCmd)
+
+    def clean_nozzle(self):
+        with self.connect() as conn:
+            conn.writeline(self.NozzleCleanCmd)
+            print("Nozzle cleaning started. Press Enter to stop")
+            sys.stdin.readline()
+            conn.writeline(self.NozzleCleanCancelCmd)
 
     def _print_reader(self, line):
         if not line.strip().startswith("ok"):
@@ -691,42 +715,6 @@ class DaVinciMini(PrinterInterface):
         print("Firmware update disabled - highly experimental!")
         return
 
-        with open(filename, "rb") as f:
-            data = f.read()
-            size = os.fstat(f.fileno()).st_size - 16
-            header = data[:16]
-            body = data[16:]
-            model = header.split("+")[0]
-            newversion = header.split("+")[1]
-        log.info(
-            "Writing firmware for model {}, version {}, {} bytes".format(
-                model, newversion, size
-            )
-        )
-        # Start upload
-        with self.connect() as conn:
-            opts = ""
-            cmd = self.FirmwareCmd.format(
-                filename=os.path.basename(filename), size=size
-            )
-            cmd += ",Downgrade"
-            conn.writeline(cmd)
-            conn.wait_for_ok()
-            # Send file data
-            chunks = (len(body) + 8191) / 8192
-            prev = ""
-            blocksize = 8192
-            for n in range(0, chunks):
-                log.debug("Sending file chunk {}/{}".format(n, chunks))
-                chunk = struct.pack(">l", n) + struct.pack(">l", blocksize)
-                start = 8192 * n
-                chunk += body[start : start + 8192]
-                chunk += "\x00\x00\x00\x00"
-                conn.write(chunk)
-                # Expect "ok\n"
-                conn.wait_for_ok()
-            # Send finish; expect no response
-            conn.write(self.UploadDidFinishCmd)
 
     def print_data(self, filename, data=None, savetosd=False):
         """
@@ -749,15 +737,14 @@ class DaVinciMini(PrinterInterface):
             conn.writeline(cmd)
             conn.wait_for_ok()
             # Send file data
-            chunks = (len(data) + 8191) / 8192
-            prev = ""
+            chunks = (len(data) + 8191) // 8192
             blocksize = 8192
             for n in range(0, chunks):
                 log.debug("Sending file chunk {}/{}".format(n, chunks))
                 chunk = struct.pack(">l", n) + struct.pack(">l", blocksize)
                 start = 8192 * n
                 chunk += data[start : start + 8192]
-                chunk += "\x00\x00\x00\x00"
+                chunk += b"\x00\x00\x00\x00"
                 conn.write(chunk)
                 # Expect "ok\n"
                 conn.wait_for_ok()

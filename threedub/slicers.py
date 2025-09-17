@@ -1,3 +1,4 @@
+from .gcode import GCodeFile
 from .bases import Slicer
 
 
@@ -11,9 +12,9 @@ class Slic3r(Slicer):
         or contain "Slic3r"
         """
         for stmt in gcode.headers:
-            if "Slic3r".encode() in stmt.line:
+            if "Slic3r" in stmt.line:
                 return True
-            elif "filament_used =".encode() in stmt.line:
+            elif "filament_used =" in stmt.line:
                 return True
         return False
 
@@ -50,11 +51,11 @@ class XYZSlicer(Slicer):
         Look for 'total_filament'
         """
         for stmt in gcode.headers:
-            if "total_filament".encode() in stmt.line:
+            if "total_filament" in stmt.line:
                 return True
         return False
 
-    def header_values(self, gcode):
+    def header_values(self, gcode : GCodeFile):
         """
         Return all header values that could
         be extracted from the file.
@@ -88,7 +89,7 @@ class Cura(Slicer):
         or contain "Slic3r"
         """
         for stmt in gcode.headers:
-            if "Filament used:".encode() in stmt.line:
+            if "Filament used:" in stmt.line:
                 return True
         return False
 

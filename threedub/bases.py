@@ -1,18 +1,20 @@
-class ModelTranslator(object):
-    model = ""
-    description = ""
+from typing import ClassVar, List, Protocol, Type
+
+
+class ModelTranslator(Protocol):
+    model: ClassVar[str]
+    description: ClassVar[str]
 
     @classmethod
-    def implementations(cls):
+    def implementations(cls) -> List[Type['ModelTranslator']]:
         return [c for c in cls.__subclasses__() if c is not cls]
 
-    def translate(self, gcode, data):
-        pass
+    def translate(self, gcode, data): ...
 
 
-class Slicer(object):
-    name = ""
-    description = ""
+class Slicer(Protocol):
+    model: ClassVar[str]
+    description: ClassVar[str]
 
     @classmethod
     def implementations(cls):
@@ -26,10 +28,10 @@ class Slicer(object):
         Return all translated header values that could
         be extracted from the file.
         """
-        pass
+        ...
 
 
-class PrinterInterface(object):
+class PrinterInterface(Protocol):
     @classmethod
     def implementations(cls):
         return [c for c in cls.__subclasses__() if c is not cls]
@@ -45,7 +47,7 @@ class PrinterInterface(object):
         """
         Get printer status
         """
-        pass
+        ...
 
     def print_file(self, path):
         """
@@ -58,4 +60,4 @@ class PrinterInterface(object):
         """
         Print the given data
         """
-        pass
+        ...

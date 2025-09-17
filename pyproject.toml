@@ -22,6 +22,9 @@ serial = "^0.0.97"
 [tool.poetry.group.dev.dependencies]
 nose = "*"
 black = "^25.1.0"
+isort = "^6.0.1"
+mypy = "^1.17.1"
+types-pyserial = "^3.5.0.20250822"
 
 [tool.poetry.scripts]
 threedub = "threedub.main:threedub"

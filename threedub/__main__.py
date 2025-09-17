@@ -1,20 +1,24 @@
 import logging
 import os
 import sys
-from . import slicers
-from . import models
-from . import printers
-from .gcode import GCodeFile
-from .davinci import ThreeWFile
-from .bases import Slicer, ModelTranslator, PrinterInterface
-from .filepath import FilePath
-from .translator import GCodeTranslator
 from argparse import ArgumentParser
+
+from . import models, printers, slicers
+from .bases import ModelTranslator, PrinterInterface, Slicer
+from .davinci import ThreeWFile
+from .filepath import FilePath
+from .gcode import GCodeFile
+from .translator import GCodeTranslator
 
 log = logging.getLogger(__name__)
 
+# Ensure implementations are loaded and not optimized away
+assert slicers
+assert models
+assert printers
 
-def build_argparse():
+
+def build_argparse() -> ArgumentParser:
     ap = ArgumentParser(
         description="""\
 Convert and/or translate a gcode file for use with XYZPrinting 3D printers.
@@ -176,7 +180,11 @@ output filename ends with .3w, or conversion is specifically requested.
 #  threedub --convert infile.gcode -o outfile.3w --translate xyz --gcode-start
 
 
-def list_support():
+def list_support() -> None:
+    """
+    Print supported models, slicers, and output formats.
+    """
+
     # List model translators
     print("Models:")
     print("  {:12s}: {}".format("none", "Disable header translation"))
@@ -392,5 +400,5 @@ def threedub(argv=None):
             print_data = print_file.encrypt()
         printhandler.print_data(args.outfile, print_data)
 
-
-threedub(sys.argv[1:])
+if __name__ == "__main__":
+    threedub(sys.argv[1:])

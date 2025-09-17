@@ -1,8 +1,9 @@
 import logging
 from io import BytesIO
-from .gcode import GCodeComment
-from .bases import ModelTranslator
 from string import Formatter
+
+from .bases import ModelTranslator
+from .gcode import GCodeComment
 
 log = logging.getLogger(__name__)
 

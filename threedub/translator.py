@@ -1,7 +1,8 @@
 import logging
 from collections.abc import MutableMapping
-from .models import ModelTranslator
+
 from .bases import Slicer
+from .models import ModelTranslator
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ class Metadata(MutableMapping):
         return iter(self.data)
 
 
-class GCodeTranslator(object):
+class GCodeTranslator:
     def __init__(self, model, slicer):
         self.model = model
         self.slicer = slicer
