@@ -1,9 +1,9 @@
 import logging
 import os
 from io import BytesIO
-from collections import namedtuple
 
 log = logging.getLogger(__name__)
+
 
 class GCodeBlankLine(object):
     def __str__(self):
@@ -29,10 +29,10 @@ class GCodeTranslations(object):
 
 class GCodeComment(object):
     @classmethod
-    def from_string(cls, string):
+    def from_string(cls, string : str):
         return cls(string)
 
-    def __init__(self, line):
+    def __init__(self, line : str):
         self.line = line
 
     def __str__(self):
@@ -50,17 +50,18 @@ class GCodeStatement(object):
     def __str__(self):
         return self.statement
 
+
 class GCodeFile(object):
     @classmethod
     def from_file(cls, path):
-        with open(path, 'r') as f:
+        with open(path, "r", encoding='utf-8') as f:
             return cls.from_string(f.read())
 
     @classmethod
-    def from_string(cls, string):
-        gcode = [] 
-        for line in BytesIO(string):
-            line = line.strip()
+    def from_string(cls, string : str):
+        gcode = []
+        for raw in BytesIO(string.encode()):
+            line = raw.decode().strip()
             if not line:
                 gcode.append(GCodeBlankLine())
                 continue
@@ -70,16 +71,15 @@ class GCodeFile(object):
                 gcode.append(GCodeStatement.from_string(line))
         return cls(gcode)
 
-
     def __init__(self, statements):
         self.statements = statements
 
     @property
-    def headers(self):
+    def headers(self) -> list[GCodeComment]:
         return [code for code in self.statements if isinstance(code, GCodeComment)]
 
     @property
-    def gcode(self):
+    def gcode(self) -> list[GCodeStatement | str]:
         return [code for code in self.statements if not isinstance(code, GCodeComment)]
 
     @property
@@ -109,5 +109,3 @@ class GCodeFile(object):
             for item in self.statements:
                 f.write(str(item))
                 f.write(os.linesep)
-
-

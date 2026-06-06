@@ -1,9 +1,11 @@
 import logging
-from collections import MutableMapping
-from .models import ModelTranslator
+from collections.abc import MutableMapping
+
 from .bases import Slicer
+from .models import ModelTranslator
 
 log = logging.getLogger(__name__)
+
 
 class Metadata(MutableMapping):
     def __init__(self, keys=None):
@@ -14,32 +16,36 @@ class Metadata(MutableMapping):
 
     def __getitem__(self, name):
         return self.data[name]
-        
+
     def __setitem__(self, name, value):
         self.data[name] = value
-        
+
     def __delitem__(self, name):
         del self.data[name]
-           
+
     def __len__(self):
         return len(self.data)
-        
+
     def __iter__(self):
         return iter(self.data)
-        
-        
-class GCodeTranslator(object):
+
+
+class GCodeTranslator:
     def __init__(self, model, slicer):
         self.model = model
         self.slicer = slicer
 
     def translate(self, gcode, filename):
-        # Translate from slicer    
-        log.debug("Translating gcode to model {} using slicer {}".format(self.model, self.slicer))
+        # Translate from slicer
+        log.debug(
+            "Translating gcode to model {} using slicer {}".format(
+                self.model, self.slicer
+            )
+        )
         slicers = {s.name: s for s in Slicer.implementations()}
         values = Metadata()
         if self.slicer == "auto":
-            for slicer in slicers.values():
+            for slicer in list(slicers.values()):
                 inst = slicer()
                 try:
                     if inst.detect(gcode):
@@ -56,7 +62,7 @@ class GCodeTranslator(object):
                 raise Exception("Slicer {} not found".format(self.slicer))
 
         # Set filename
-        values['filename'] = filename
+        values["filename"] = filename
         log.debug("Values for translation: {}".format(values))
 
         # Translate to model

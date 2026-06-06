@@ -1,13 +1,13 @@
-
 import logging
 import os
 
 log = logging.getLogger(__name__)
 
+
 class FilePath(object):
     XYZ3wFile = ".3w"
     GCodeFile = ".gcode"
-    Types = set([XYZ3wFile, GCodeFile])
+    Types = {XYZ3wFile, GCodeFile}
 
     def __init__(self, path):
         self.path = path
@@ -24,4 +24,3 @@ class FilePath(object):
         if totype and not totype.startswith("."):
             totype = "." + totype
         self.path = os.path.splitext(self.path)[0] + totype
-        

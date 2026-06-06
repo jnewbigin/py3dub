@@ -2,9 +2,10 @@ import os
 from unittest import TestCase
 from tempfile import mkdtemp
 import shutil
-from threedub.main import threedub
+from threedub.__main__ import threedub
 
 FilesDir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "files")
+
 
 class TestMain(TestCase):
     def setUp(self):
@@ -13,7 +14,7 @@ class TestMain(TestCase):
         os.chdir(self.tmp)
 
     def tearDown(self):
-        print "Removing {}".format(self.tmp)
+        print("Removing {}".format(self.tmp))
         shutil.rmtree(self.tmp)
 
     def test_main_encrypt_decrypt(self):
@@ -22,5 +23,5 @@ class TestMain(TestCase):
             threedub([os.path.join(self.root, basename + ".gcode")])
             self.assertTrue(os.path.exists(basename + ".3w"))
             threedub(["-f", "gcode", basename + ".3w"])
-            print os.listdir(".")
+            print(os.listdir("."))
             self.assertTrue(os.path.exists(basename + ".gcode"))
