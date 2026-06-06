@@ -1,20 +1,45 @@
-from .gcode import GCodeFile
+import re
+
 from .bases import Slicer
+from .gcode import GCodeFile
+
+_DURATION_UNITS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+
+
+def parse_duration(text):
+    """
+    Convert a Slic3r/SuperSlicer time estimate such as "1h 17m 59s" (or
+    "1d 2h 3m 4s") into whole seconds.
+    """
+    seconds = 0
+    for value, unit in re.findall(r"(\d+)\s*([dhms])", text):
+        seconds += int(value) * _DURATION_UNITS[unit]
+    return seconds
+
+
+def leading_number(text, default="1"):
+    """
+    Extract the leading numeric value from a header value, e.g. "599.7mm
+    (1.4cm3)" -> "599.7".
+    """
+    match = re.match(r"[\d.]+", text.strip())
+    return match.group(0) if match else default
 
 
 class Slic3r(Slicer):
     name = "slic3r"
-    description = "Slic3r"
+    description = "Slic3r / PrusaSlicer / SuperSlicer"
 
     def detect(self, gcode):
         """
-        Slic3r is detected if comments use filament_used =
-        or contain "Slic3r"
+        Detected when the generator banner names a Slic3r-family slicer, or
+        the file uses the "filament_used =" header convention.
         """
         for stmt in gcode.headers:
-            if "Slic3r" in stmt.line:
+            line = stmt.line
+            if "Slic3r" in line or "SuperSlicer" in line or "PrusaSlicer" in line:
                 return True
-            elif "filament_used =" in stmt.line:
+            elif "filament_used =" in line:
                 return True
         return False
 
@@ -35,10 +60,30 @@ class Slic3r(Slicer):
     def metadata(self, gcode):
         info = self.header_values(gcode)
         meta = {}
-        filament = info.get("filament used", "1")
-        if filament.endswith("mm"):
-            filament = filament.replace("mm", "")
-        meta["total_filament"] = filament
+
+        # SuperSlicer/PrusaSlicer use "filament used [mm]"; older Slic3r uses
+        # "filament used".
+        filament = info.get("filament used [mm]") or info.get("filament used")
+        if filament:
+            meta["total_filament"] = leading_number(filament)
+
+        # Layer count, used as the denominator for the progress display. The
+        # model translator overrides this with the count of markers it actually
+        # injects, but provide it as a fallback.
+        if "total layers count" in info:
+            meta["total_layers"] = leading_number(info["total layers count"])
+
+        # Print-time estimates feed the time-remaining display. The .3w header
+        # carries two values (normal/silent print modes).
+        normal = info.get("estimated printing time (normal mode)")
+        silent = info.get("estimated printing time (silent mode)")
+        if normal:
+            meta["print_time"] = parse_duration(normal)
+        if silent:
+            meta["print_time_silent"] = parse_duration(silent)
+        elif normal:
+            meta["print_time_silent"] = parse_duration(normal)
+
         return meta
 
 
@@ -55,7 +100,7 @@ class XYZSlicer(Slicer):
                 return True
         return False
 
-    def header_values(self, gcode : GCodeFile):
+    def header_values(self, gcode: GCodeFile):
         """
         Return all header values that could
         be extracted from the file.

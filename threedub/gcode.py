@@ -1,8 +1,15 @@
 import logging
 import os
+import re
 from io import BytesIO
 
 log = logging.getLogger(__name__)
+
+# XYZ-native per-layer progress markers ("; Layer: 12, region: 0"). The printer
+# firmware counts these against the "total_layers" header to drive the on-screen
+# progress display. They live in the gcode *body*, not the file header, so we
+# classify them as statements rather than comments when parsing.
+LAYER_MARKER_RE = re.compile(r"^;\s*Layer:\s*\d+", re.IGNORECASE)
 
 
 class GCodeBlankLine(object):
@@ -29,10 +36,10 @@ class GCodeTranslations(object):
 
 class GCodeComment(object):
     @classmethod
-    def from_string(cls, string : str):
+    def from_string(cls, string: str):
         return cls(string)
 
-    def __init__(self, line : str):
+    def __init__(self, line: str):
         self.line = line
 
     def __str__(self):
@@ -54,11 +61,11 @@ class GCodeStatement(object):
 class GCodeFile(object):
     @classmethod
     def from_file(cls, path):
-        with open(path, "r", encoding='utf-8') as f:
+        with open(path, "r", encoding="utf-8") as f:
             return cls.from_string(f.read())
 
     @classmethod
-    def from_string(cls, string : str):
+    def from_string(cls, string: str):
         gcode = []
         for raw in BytesIO(string.encode()):
             line = raw.decode().strip()
@@ -66,7 +73,11 @@ class GCodeFile(object):
                 gcode.append(GCodeBlankLine())
                 continue
             if line.startswith(";"):
-                gcode.append(GCodeComment.from_string(line))
+                if LAYER_MARKER_RE.match(line):
+                    # Layer markers are body content, keep them with the gcode.
+                    gcode.append(GCodeStatement.from_string(line))
+                else:
+                    gcode.append(GCodeComment.from_string(line))
             elif line:
                 gcode.append(GCodeStatement.from_string(line))
         return cls(gcode)
