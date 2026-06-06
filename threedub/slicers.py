@@ -100,9 +100,9 @@ class Cura(Slicer):
         """
         values = {}
         for cmt in gcode.headers:
-            string = cmt.line.strip("; ".encode())
+            string = cmt.line.strip("; ")
             # Cura splits on :
-            parts = [s.strip() for s in string.split(":".encode(), 1)]
+            parts = [s.strip() for s in string.split(":", 1)]
             if len(parts) > 1:
                 values[parts[0]] = parts[1]
         return values

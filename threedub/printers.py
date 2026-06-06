@@ -368,9 +368,9 @@ class NetworkConnection(Thread):
         if self.socket:
             log.debug(">>> {} bytes".format(len(data)))
             if isinstance(data, bytes):
-                self.socket.send(data)
+                self.socket.sendall(data)
             else:
-                self.socket.send(data.encode())
+                self.socket.sendall(data.encode())
         else:
             raise ConnectionError("Not connected to printer via network")
 
@@ -483,7 +483,7 @@ class SerialConnection(Thread):
             bytesize=serial.EIGHTBITS,
         )
         if not self.ser.isOpen():
-            raise PrinterError("Serial connection to {} failed".format(device))
+            raise PrinterError("Serial connection to {} failed".format(self.device))
         # self.start()
 
     def close(self):
@@ -514,16 +514,21 @@ class SerialConnection(Thread):
             out = repr(string)
         return out
 
-    def write(self, data: str):
+    def write(self, data):
+        if isinstance(data, str):
+            data = data.encode("utf-8")
         log.debug(">>> {} bytes".format(len(data)))
         self.ser.write(data)
         self.ser.flush()
 
-    def writeline(self, data):
+    def writeline(self, data: str):
         self.write(data + "\n")
 
     def readline(self):
-        return self.ser.readline()
+        line = self.ser.readline()
+        if isinstance(line, bytes):
+            line = line.decode("utf-8", "replace")
+        return line
 
     def wait_for_ok(self, expect="ok"):
         log.debug("waiting for ok")

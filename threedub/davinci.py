@@ -31,7 +31,7 @@ class ThreeWFile(object):
 
     def encrypt_header(self):
         key = "@xyzprinting.com".encode()
-        aes = AES.new(key, mode=AES.MODE_CBC)
+        aes = AES.new(key, mode=AES.MODE_CBC, iv=bytes(16))
         text = self.gcode.header_text
         header = Padding.appendPadding(text)
         return aes.encrypt(header.encode())

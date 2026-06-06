@@ -2,7 +2,7 @@ import os
 from unittest import TestCase
 from tempfile import mkdtemp
 import shutil
-from threedub.main import threedub
+from threedub.__main__ import threedub
 
 FilesDir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "files")
 
