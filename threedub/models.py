@@ -17,16 +17,38 @@ _LAYER_BOUNDARY_RES = [
     re.compile(r"^;\s*Layer:\s*\d+", re.IGNORECASE),  # already XYZ-native
 ]
 
+# Slicer progress codes: "M73 P<percent> R<remaining>" (normal mode) and
+# "M73 Q<percent> S<remaining>" (silent mode). Captures the percent after P/Q.
+_M73_PROGRESS_RE = re.compile(r"^M73\b.*?\b[PQ](\d+)", re.IGNORECASE)
+
 
 class XYZProgressTranslator:
     """
     Shared translation logic for XYZ Da Vinci models.
 
-    The on-screen print progress on these printers is driven by inline
+    Print progress reported by these printers is driven by inline
     "; Layer: N, region: 0" comments counted against the "total_layers" header
-    value -- not by the M73 progress codes that modern slicers emit. This mixin
-    rewrites whatever layer markers the source slicer used into that form and
-    sets total_layers to match, so progress is reported during the print.
+    value. The firmware ignores the M73 progress codes that modern slicers emit.
+
+    The firmware quantizes the reported percentage into roughly nine coarse
+    buckets (~11% each) regardless of how many markers the file contains -- this
+    was confirmed on hardware: 81 markers and 101 markers both produced ~9
+    buckets, and the reported value skips intermediate percentages entirely. So
+    we cannot make the bar finer from the file side; that ceiling is in firmware.
+
+    What we *can* control is what those buckets track. The firmware only counts
+    markers against total_layers -- it does not care whether they map to real
+    layers -- so when the slicer provides M73 progress codes we emit one marker
+    per M73 percent step. M73 steps are spaced proportionally to TIME, so the
+    buckets land near the true elapsed-time fraction and the firmware's
+    "elapsed * (100 - pct) / pct" estimate stays accurate on average (it still
+    sawtooths between buckets; that is unavoidable). Without M73 we fall back to
+    one marker per physical layer.
+
+    Trade-off: in M73 mode total_layers becomes the progress-step count (~100),
+    not the physical layer count. Harmless here -- the Mini W has no display and
+    the only consumer is the status percentage -- but a "layer X/Y" readout on
+    other models would show the synthetic step count.
     """
 
     def translate(self, gcode, meta):
@@ -50,14 +72,65 @@ class XYZProgressTranslator:
     def _is_layer_boundary(text):
         return any(r.match(text) for r in _LAYER_BOUNDARY_RES)
 
+    @staticmethod
+    def _m73_percent(text):
+        match = _M73_PROGRESS_RE.match(text)
+        return int(match.group(1)) if match else None
+
     def inject_layer_markers(self, gcode):
         """
-        Replace each slicer layer-boundary marker with an XYZ-native
-        "; Layer: N, region: 0" marker, numbered from 1. Returns the number of
-        layers found.
+        Inject XYZ-native "; Layer: N, region: 0" progress markers and return how
+        many were emitted (this becomes total_layers).
+
+        Prefers time-proportional markers derived from M73 progress codes; falls
+        back to one marker per slicer layer boundary when the source has no M73.
 
         Markers are emitted as statements (not comments) so they stay in the
         gcode body rather than leaking into the encrypted file header.
+        """
+        count = self._inject_m73_markers(gcode)
+        if count is None:
+            count = self._inject_layer_boundary_markers(gcode)
+        return count
+
+    def _inject_m73_markers(self, gcode):
+        """
+        Emit one marker per increasing M73 percent step (time-proportional).
+        Returns the marker count, or None if the source has no M73 progress codes
+        (so the caller can fall back to per-layer markers).
+        """
+        if not any(
+            self._m73_percent(text) is not None
+            for text in map(self._statement_text, gcode.statements)
+            if text is not None
+        ):
+            return None
+
+        count = 0
+        last_pct = -1
+        statements = []
+        for code in gcode.statements:
+            text = self._statement_text(code)
+            if text is not None and self._is_layer_boundary(text):
+                # Drop pre-existing layer markers so re-translating an already
+                # converted file does not double-count alongside the M73 markers.
+                continue
+            if text is not None:
+                pct = self._m73_percent(text)
+                if pct is not None and pct > last_pct:
+                    count += 1
+                    statements.append(
+                        GCodeStatement("; Layer: {}, region: 0".format(count))
+                    )
+                    last_pct = pct
+            statements.append(code)
+        gcode.statements = statements
+        return count
+
+    def _inject_layer_boundary_markers(self, gcode):
+        """
+        Replace each slicer layer-boundary marker with an XYZ-native
+        "; Layer: N, region: 0" marker, numbered from 1. Returns the count.
         """
         count = 0
         statements = []
