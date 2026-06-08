@@ -6,6 +6,8 @@ import socket
 import stat
 import struct
 import sys
+import time
+from datetime import datetime
 from io import BytesIO
 from queue import Queue
 from socket import SocketIO
@@ -20,6 +22,12 @@ from .bases import PrinterInterface
 from .filepath import FilePath
 
 log = logging.getLogger(__name__)
+
+# A printer (status, substatus) reading from the 'j' status line; substatus is
+# None when the printer reports only a status field.
+PrinterState = tuple[int, int | None]
+# A wait/match target: a single state, or a list of acceptable states.
+StatusTarget = PrinterState | list[PrinterState]
 
 
 class XYZStatusLine(Protocol):
@@ -568,6 +576,26 @@ class DaVinciMini(PrinterInterface):
     ResumeCmd = "M84 R"
     CancelCmd = "M84"
 
+    # Calibration phase targets read from the 'j' status line (status 9535 is
+    # calibration mode). A target is a (status, substatus) tuple, or a list of
+    # such tuples (any match wins); substatus None matches any. Substatus
+    # meanings are from david.tucker's protocol notes:
+    #   40 begin calibration   41 ask to lower detector
+    #   43 calibrating         44 ask to raise detector (mesh data ready)
+    # The two "ask to lower/raise detector" steps are physical actions the
+    # status can't observe, so they stay manual confirmations in calibrate().
+    #
+    # Idle is reported as 9505 (extruder warm) or 9511 (cold), substatus 0.
+    IDLE: list[PrinterState] = [(9505, 0), (9511, 0)]
+    CAL_READY = IDLE  # idle, ready to start (before calibratejr:new)
+    CAL_BUSY = (9535, None)  # calibration already in progress (any substatus)
+    CAL_LOWER = (9535, 41)  # ask to lower the detector, then send detectorok
+    CAL_RAISE = (9535, 44)  # ask to raise the detector; mesh data is ready
+    CAL_DONE = IDLE  # after :release, back to idle
+    # There is no calibratejr:cancel; sending :release before the sequence has
+    # completed locks the printer here, and only a power cycle clears it.
+    CAL_LOCKED = (9535, 48)
+
     def __init__(self, device="/dev/ttyACM0"):
         self.device = device
 
@@ -609,9 +637,38 @@ class DaVinciMini(PrinterInterface):
         else:
             return string
 
-    def status(self, raw=False):
-        status = self.query_cmd("a", expect="$")
-        return self.parse_status(status, raw)
+    def status_obj(self) -> "XYZStatus":
+        """Query the printer and return the parsed XYZStatus object."""
+        raw = self.query_cmd("a", expect="$")
+        status = XYZStatus()
+        status.parse(raw)
+        return status
+
+    def printer_state(self) -> PrinterState | None:
+        """
+        Return the (status, substatus) integers from the 'j' status line, or
+        None if the printer didn't report it. substatus is None when only a
+        single field is present.
+        """
+        line = self.status_obj().data.get("printer_state")
+        if line is None:
+            return None
+        value = line.value
+        try:
+            if isinstance(value, list):
+                status = int(value[0])
+                substatus = int(value[1]) if len(value) > 1 else None
+            else:
+                status = int(value)
+                substatus = None
+        except (ValueError, IndexError, TypeError):
+            return None
+        return (status, substatus)
+
+    def status(self, raw: bool = False) -> str:
+        if raw:
+            return self.query_cmd("a", expect="$")
+        return str(self.status_obj())
 
     def action_cmd(self, action):
         with self.connect() as conn:
@@ -686,32 +743,149 @@ class DaVinciMini(PrinterInterface):
     def unload(self):
         self.action_cmd("unload:new")
 
-    def wait_for_status(self, status):
-        print("Wait for status is NYI. Press Enter")
-        sys.stdin.readline()
+    def _log_state(
+        self, last: PrinterState | None, state: PrinterState | None
+    ) -> PrinterState | None:
+        """Log a printer_state transition (with a timestamp) and return state."""
+        if state != last:
+            log.info(
+                "[{}] printer_state: {!r} -> {!r}".format(
+                    datetime.now().isoformat(timespec="seconds"), last, state
+                )
+            )
+        return state
 
-    def calibrate(self):
-        self.wait_for_status("x1")
-        self.action_cmd("calibratejr:new")
-        self.wait_for_status("x2")
-        print(
-            "Press button 1 on the DaVinci Mini extruder to lower the calibration sensor"
+    def _state_matches(
+        self, state: PrinterState | None, target: StatusTarget
+    ) -> bool:
+        """
+        Does state match target? target is a (status, substatus) tuple, or a
+        list of such tuples (any match wins). A substatus of None matches any.
+        """
+        if state is None:
+            return False
+        targets = [target] if isinstance(target, tuple) else target
+        for status, substatus in targets:
+            if state[0] == status and (substatus is None or state[1] == substatus):
+                return True
+        return False
+
+    def wait_for_status(
+        self, target: StatusTarget, interval: float = 2.0
+    ) -> PrinterState:
+        """
+        Poll the printer state until it matches target, printing a dot per poll
+        and logging every transition. target is a (status, substatus) tuple or a
+        list of such tuples (see _state_matches). Polls forever, matching the
+        shell wait_status helper. Returns the reached (status, substatus).
+        """
+        sys.stdout.write("Waiting for status {}".format(target))
+        sys.stdout.flush()
+        last = None
+        while True:
+            state = self.printer_state()
+            last = self._log_state(last, state)
+            if self._state_matches(state, target):
+                assert state is not None  # _state_matches is False for None
+                sys.stdout.write(" reached\n")
+                sys.stdout.flush()
+                return state
+            sys.stdout.write(".")
+            sys.stdout.flush()
+            time.sleep(interval)
+
+    def _poll_loop(self, stop: Event, interval: float) -> None:
+        """Background poller: log status transitions until stop is set."""
+        last = None
+        while not stop.is_set():
+            try:
+                state = self.printer_state()
+            except Exception as e:
+                log.debug("Status poll failed: {}".format(e))
+                state = None
+            last = self._log_state(last, state)
+            stop.wait(interval)
+
+    def _manual_wait(self, prompt: str | None, interval: float = 2.0) -> None:
+        """
+        Wait for the user to press Enter, logging live status transitions in the
+        background. Used for the one physical step the status can't report (the
+        calibration sensor being lowered).
+        """
+        if prompt:
+            print(prompt)
+        stop = Event()
+        poller = Thread(target=self._poll_loop, args=(stop, interval), daemon=True)
+        poller.start()
+        try:
+            sys.stdin.readline()
+        finally:
+            stop.set()
+            poller.join(timeout=interval + 1)
+
+    def _read_state(
+        self, attempts: int = 5, interval: float = 1.0
+    ) -> PrinterState | None:
+        """
+        Read printer_state, retrying until the printer actually reports it. A
+        single status query right after connecting often returns no 'j' line
+        (None), which must not be mistaken for idle when deciding what to do.
+        """
+        for _ in range(attempts):
+            state = self.printer_state()
+            if state is not None:
+                return state
+            time.sleep(interval)
+        return None
+
+    def calibrate(self) -> None:
+        # Calibration has no cancel command -- the only way out of a running
+        # calibration is to finish the sequence (or power-cycle). So if one is
+        # already in progress we resume it from wherever it is rather than start
+        # a new one (sending calibratejr:release out of sequence locks the
+        # printer at 9535,48, which only a power cycle clears).
+        state = self._read_state()
+        sub = (
+            state[1]
+            if state is not None and self._state_matches(state, self.CAL_BUSY)
+            else None
         )
-        print("Press Enter to continue")
-        sys.stdin.readline()
-        # wait for 'y' to continue...
-        # or is there a status to read this?
-        self.action_cmd("calibratejr:detectorok")
-        self.wait_for_status("x3")
 
-        # Do we need to wait
+        if sub is not None and sub in (45, 46, 47, 48, 49):
+            raise PrinterError(
+                "Printer is stuck in calibration state {!r}. Calibration has no "
+                "software cancel; power-cycle the printer and run -K again.".format(
+                    state
+                )
+            )
+
+        if sub is None:
+            # Idle: start a fresh calibration.
+            self.wait_for_status(self.CAL_READY)
+            self.action_cmd("calibratejr:new")
+        else:
+            log.info("Calibration already in progress {!r}; resuming".format(state))
+
+        # Lower-detector step (substatus 41). Skip it when resuming past the
+        # point where detectorok was already sent (substatus 42+ = calibrating).
+        if sub is None or sub <= 41:
+            self.wait_for_status(self.CAL_LOWER)
+            self._manual_wait(
+                "Press button 1 on the DaVinci Mini extruder to lower the "
+                "calibration sensor, then press Enter"
+            )
+            self.action_cmd("calibratejr:detectorok")
+
+        # Calibrating runs automatically; wait for "ask to raise detector" (44).
+        self.wait_for_status(self.CAL_RAISE)
+        self._manual_wait("Raise the calibration sensor, then press Enter")
 
         with self.connect() as conn:
             conn.writeline("XYZv3/action=calibratejr:getdata")
             data = self.read_response(conn, "$")
         print(data)
         self.action_cmd("calibratejr:release")
-        self.wait_for_status("x4")
+        self.wait_for_status(self.CAL_DONE)
 
     def write_firmware(self, filename):
         """
