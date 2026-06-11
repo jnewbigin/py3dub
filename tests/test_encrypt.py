@@ -1,11 +1,12 @@
 import os
 from unittest import TestCase
+
 import threedub.models
 import threedub.slicers
-from threedub.translator import GCodeTranslator
-from threedub.gcode import GCodeFile
 from threedub.bases import Slicer
 from threedub.davinci import ThreeWFile
+from threedub.gcode import GCodeFile
+from threedub.translator import GCodeTranslator
 
 Here = os.path.dirname(os.path.abspath(__file__))
 TestFiles = os.path.join(Here, "files")
