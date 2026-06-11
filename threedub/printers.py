@@ -13,13 +13,12 @@ from queue import Queue
 from socket import SocketIO
 from socket import socket as Socket
 from threading import Event, Thread
-from typing import ClassVar, Literal, Protocol, Optional
+from typing import ClassVar, Literal, Optional, Protocol
 
 import serial
 
 from . import detect
 from .bases import PrinterInterface
-from .filepath import FilePath
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +30,7 @@ StatusTarget = PrinterState | list[PrinterState]
 
 
 class XYZStatusLine(Protocol):
-    key : ClassVar[str]
+    key: ClassVar[str]
 
     def __init__(self, key, name, description, default=None, subvals=None):
         self.key = key
@@ -80,7 +79,7 @@ class XYZStatusLine(Protocol):
 
 
 class XYZStatusLine_s(XYZStatusLine):
-    key : ClassVar[str] = "s"
+    key: ClassVar[str] = "s"
 
     def parse(self, value):
         data = json.loads(value)
@@ -109,7 +108,7 @@ class XYZStatusLine_s(XYZStatusLine):
 
 
 class XYZStatusLine_list(XYZStatusLine):
-    key : ClassVar[str] = ""
+    key: ClassVar[str] = ""
 
     def parse(self, value):
         parts = value.split(",")
@@ -122,19 +121,19 @@ class XYZStatusLine_list(XYZStatusLine):
 
 
 class XYZStatusLine_t(XYZStatusLine_list):
-    key : ClassVar[str] = "t"
+    key: ClassVar[str] = "t"
 
 
 class XYZStatusLine_w(XYZStatusLine_list):
-    key : ClassVar[str] = "w"
+    key: ClassVar[str] = "w"
 
 
 class XYZStatusLine_X(XYZStatusLine_list):
-    key : ClassVar[str] = "X"
+    key: ClassVar[str] = "X"
 
 
 class XYZStatusLine_f(XYZStatusLine_list):
-    key : ClassVar[str] = "f"
+    key: ClassVar[str] = "f"
 
 
 class XYZStatus(object):
@@ -259,12 +258,36 @@ class PrinterError(Exception):
     pass
 
 
+class PrinterIO:
+    """
+    Pluggable I/O for the interactive printer operations (status dots, console,
+    and the calibration "press Enter" prompts). The default implementation uses
+    stdin/stdout, so the command-line behaviour is unchanged. A GUI can subclass
+    this to route output to a widget and back the confirmations with its own
+    event mechanism.
+    """
+
+    def write(self, text: str) -> None:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+    def confirm(self, prompt: str | None) -> None:
+        """Block until the operator acknowledges a physical step."""
+        if prompt:
+            print(prompt)
+        sys.stdin.readline()
+
+    def read_command(self) -> str | None:
+        """Return the next console input line, or None to quit."""
+        return input("")
+
+
 class NetworkConnection(Thread):
-    def __init__(self, device : str, callback=None, drain=False):
+    def __init__(self, device: str, callback=None, drain=False):
         super(NetworkConnection, self).__init__()
         self.hostname = device
-        self.socket : Optional[Socket] = None
-        self.fd : SocketIO | Literal[False] = False
+        self.socket: Optional[Socket] = None
+        self.fd: SocketIO | Literal[False] = False
         self._inq = Queue()
         self.callback = callback
         self._drain = drain
@@ -334,11 +357,20 @@ class NetworkConnection(Thread):
             print("Unable to auto detect")
             raise
 
+    # Bound network waits so a busy/unreachable printer can't hang a caller
+    # forever (e.g. a status query mid-home that never sends its terminator).
+    CONNECT_TIMEOUT = 10.0
+    IO_TIMEOUT = 30.0
+
     def open(self):
         if self.socket:
             self.socket.close()
         self.socket = Socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.socket.settimeout(self.CONNECT_TIMEOUT)
         self.socket.connect((self.hostname, 9100))
+        # Looser timeout for reads/writes once connected; readlines() will raise
+        # socket.timeout rather than block forever if the printer goes quiet.
+        self.socket.settimeout(self.IO_TIMEOUT)
         self.fd = self.socket.makefile()
 
     def close(self):
@@ -596,15 +628,16 @@ class DaVinciMini(PrinterInterface):
     # completed locks the printer here, and only a power cycle clears it.
     CAL_LOCKED = (9535, 48)
 
-    def __init__(self, device="/dev/ttyACM0"):
+    def __init__(self, device="/dev/ttyACM0", io: "PrinterIO | None" = None):
         self.device = device
+        self.io = io or PrinterIO()
 
     def hexformat(self, string):
         out = "".join("{:x}".format(ord(x)) for x in string)
         return out
 
     def _console_print(self, line):
-        sys.stdout.write(line)
+        self.io.write(line)
 
     def connect(self, callback=None):
         if self.device[0] == "/":
@@ -614,9 +647,11 @@ class DaVinciMini(PrinterInterface):
 
     def console(self):
         with self.connect(self._console_print) as h:
-            print("Starting direct console to {}. '.quit' to exit".format(self.device))
+            self.io.write(
+                "Starting direct console to {}. '.quit' to exit\n".format(self.device)
+            )
             while True:
-                line = input("")
+                line = self.io.read_command()
                 if line is None or line.strip() == ".quit":
                     break
                 if line.startswith("\\"):
@@ -627,7 +662,7 @@ class DaVinciMini(PrinterInterface):
                     h.write(line + "\r\n")
                 else:
                     h.writeline(line.strip())
-                print(self.read_response(h))
+                self.io.write(self.read_response(h) + "\n")
 
     def parse_status(self, string, raw):
         if not raw:
@@ -709,8 +744,7 @@ class DaVinciMini(PrinterInterface):
     def clean_nozzle(self):
         with self.connect() as conn:
             conn.writeline(self.NozzleCleanCmd)
-            print("Nozzle cleaning started. Press Enter to stop")
-            sys.stdin.readline()
+            self.io.confirm("Nozzle cleaning started. Press Enter to stop")
             conn.writeline(self.NozzleCleanCancelCmd)
 
     def _print_reader(self, line):
@@ -737,6 +771,57 @@ class DaVinciMini(PrinterInterface):
         else:
             raise Exception("Invalid jog command: {}".format(jog))
 
+    # Eject sequence (from the eject shell script): walk the bed/head out so a
+    # print can be removed. Each jog must finish before the next is sent.
+    EJECT_MOVES = ["y+200", "x-150", "x+75", "z+150"]
+    EJECT_IDLE: StatusTarget = (9511, None)
+    EJECT_TIMEOUT = 240.0  # max wait for a single move to finish
+    EJECT_START_TIMEOUT = 15.0  # max wait for a move to begin
+    EJECT_POLL_INTERVAL = 2.0
+
+    def eject(self) -> None:
+        log.info("Eject: starting")
+        # Begin from a known idle state.
+        self.wait_for_status(
+            self.EJECT_IDLE,
+            interval=self.EJECT_POLL_INTERVAL,
+            timeout=self.EJECT_TIMEOUT,
+        )
+        for move in self.EJECT_MOVES:
+            log.info("Eject: jog %s", move)
+            self.jog(move)
+            self._wait_for_move_complete()
+        log.info("Eject: complete")
+
+    def _wait_for_move_complete(self) -> None:
+        """
+        Block until a jog has finished, so the next jog is never sent mid-move.
+
+        The printer keeps reporting idle for a moment after accepting a jog, so
+        a plain "wait for idle" would return immediately and fire the next jog
+        too soon. Instead: first wait for the printer to *leave* idle (the move
+        actually started), then wait for it to *return* to idle (the move
+        finished). If motion is never observed within EJECT_START_TIMEOUT the
+        move was too brief to catch, so just proceed to the idle wait.
+        """
+        interval = self.EJECT_POLL_INTERVAL
+        self.io.write("Waiting for move to start")
+        start = time.time()
+        last = None
+        while time.time() - start < self.EJECT_START_TIMEOUT:
+            state = self.printer_state()
+            last = self._log_state(last, state)
+            if state is not None and not self._state_matches(state, self.EJECT_IDLE):
+                self.io.write(" moving\n")
+                break
+            self.io.write(".")
+            time.sleep(interval)
+        else:
+            self.io.write(" (no motion observed)\n")
+        self.wait_for_status(
+            self.EJECT_IDLE, interval=interval, timeout=self.EJECT_TIMEOUT
+        )
+
     def load(self):
         self.action_cmd("load:new")
 
@@ -755,9 +840,7 @@ class DaVinciMini(PrinterInterface):
             )
         return state
 
-    def _state_matches(
-        self, state: PrinterState | None, target: StatusTarget
-    ) -> bool:
+    def _state_matches(self, state: PrinterState | None, target: StatusTarget) -> bool:
         """
         Does state match target? target is a (status, substatus) tuple, or a
         list of such tuples (any match wins). A substatus of None matches any.
@@ -771,27 +854,32 @@ class DaVinciMini(PrinterInterface):
         return False
 
     def wait_for_status(
-        self, target: StatusTarget, interval: float = 2.0
+        self,
+        target: StatusTarget,
+        interval: float = 2.0,
+        timeout: float | None = None,
     ) -> PrinterState:
         """
         Poll the printer state until it matches target, printing a dot per poll
         and logging every transition. target is a (status, substatus) tuple or a
-        list of such tuples (see _state_matches). Polls forever, matching the
-        shell wait_status helper. Returns the reached (status, substatus).
+        list of such tuples (see _state_matches). With timeout=None it polls
+        forever (matching the shell wait_status helper); otherwise it raises
+        PrinterError after `timeout` seconds. Returns the reached state.
         """
-        sys.stdout.write("Waiting for status {}".format(target))
-        sys.stdout.flush()
+        self.io.write("Waiting for status {}".format(target))
         last = None
+        start = time.time()
         while True:
             state = self.printer_state()
             last = self._log_state(last, state)
             if self._state_matches(state, target):
                 assert state is not None  # _state_matches is False for None
-                sys.stdout.write(" reached\n")
-                sys.stdout.flush()
+                self.io.write(" reached\n")
                 return state
-            sys.stdout.write(".")
-            sys.stdout.flush()
+            if timeout is not None and time.time() - start > timeout:
+                self.io.write(" timeout\n")
+                raise PrinterError("Timed out waiting for status {}".format(target))
+            self.io.write(".")
             time.sleep(interval)
 
     def _poll_loop(self, stop: Event, interval: float) -> None:
@@ -812,13 +900,11 @@ class DaVinciMini(PrinterInterface):
         background. Used for the one physical step the status can't report (the
         calibration sensor being lowered).
         """
-        if prompt:
-            print(prompt)
         stop = Event()
         poller = Thread(target=self._poll_loop, args=(stop, interval), daemon=True)
         poller.start()
         try:
-            sys.stdin.readline()
+            self.io.confirm(prompt)
         finally:
             stop.set()
             poller.join(timeout=interval + 1)
@@ -838,12 +924,16 @@ class DaVinciMini(PrinterInterface):
             time.sleep(interval)
         return None
 
-    def calibrate(self) -> None:
+    def calibrate(self, step_timeout: float | None = None) -> None:
         # Calibration has no cancel command -- the only way out of a running
         # calibration is to finish the sequence (or power-cycle). So if one is
         # already in progress we resume it from wherever it is rather than start
         # a new one (sending calibratejr:release out of sequence locks the
         # printer at 9535,48, which only a power cycle clears).
+        #
+        # step_timeout bounds the *automatic* waits (so a GUI caller isn't stuck
+        # forever); the two manual "lower/raise the sensor" steps stay un-timed.
+        # step_timeout=None keeps the CLI's forever-wait behaviour.
         state = self._read_state()
         sub = (
             state[1]
@@ -861,7 +951,7 @@ class DaVinciMini(PrinterInterface):
 
         if sub is None:
             # Idle: start a fresh calibration.
-            self.wait_for_status(self.CAL_READY)
+            self.wait_for_status(self.CAL_READY, timeout=step_timeout)
             self.action_cmd("calibratejr:new")
         else:
             log.info("Calibration already in progress {!r}; resuming".format(state))
@@ -869,7 +959,7 @@ class DaVinciMini(PrinterInterface):
         # Lower-detector step (substatus 41). Skip it when resuming past the
         # point where detectorok was already sent (substatus 42+ = calibrating).
         if sub is None or sub <= 41:
-            self.wait_for_status(self.CAL_LOWER)
+            self.wait_for_status(self.CAL_LOWER, timeout=step_timeout)
             self._manual_wait(
                 "Press button 1 on the DaVinci Mini extruder to lower the "
                 "calibration sensor, then press Enter"
@@ -877,15 +967,15 @@ class DaVinciMini(PrinterInterface):
             self.action_cmd("calibratejr:detectorok")
 
         # Calibrating runs automatically; wait for "ask to raise detector" (44).
-        self.wait_for_status(self.CAL_RAISE)
+        self.wait_for_status(self.CAL_RAISE, timeout=step_timeout)
         self._manual_wait("Raise the calibration sensor, then press Enter")
 
         with self.connect() as conn:
             conn.writeline("XYZv3/action=calibratejr:getdata")
             data = self.read_response(conn, "$")
-        print(data)
+        self.io.write(str(data) + "\n")
         self.action_cmd("calibratejr:release")
-        self.wait_for_status(self.CAL_DONE)
+        self.wait_for_status(self.CAL_DONE, timeout=step_timeout)
 
     def write_firmware(self, filename):
         """
@@ -894,10 +984,13 @@ class DaVinciMini(PrinterInterface):
         print("Firmware update disabled - highly experimental!")
         return
 
-
-    def print_data(self, filename, data=None, savetosd=False):
+    def print_data(self, filename, data=None, savetosd=False, progress=None):
         """
         Print the given data or file.
+
+        If a `progress` callable is given it is invoked as progress(done, total)
+        after each uploaded chunk (and once more when the upload finishes) so a
+        caller can drive a progress bar. The CLI passes nothing and is unaffected.
         """
         if not data and os.path.exists(filename):
             with open(filename, "rb") as f:
@@ -905,28 +998,39 @@ class DaVinciMini(PrinterInterface):
                 size = os.fstat(f.fileno()).st_size
         else:
             size = len(data)
-        path = FilePath(filename)
-        path.file_type = ".gcode"
+        # The firmware auto-prints an upload named "temp.gcode" (matching
+        # miniMover/XYZware); a different name uploads but does not start.
+        upload_name = "temp.gcode"
         # Start upload
         with self.connect() as conn:
             opts = ""
             if savetosd:
                 opts = self.SaveToSD
-            cmd = self.UploadCmd.format(filename=path.path, size=size, option=opts)
+            cmd = self.UploadCmd.format(filename=upload_name, size=size, option=opts)
             conn.writeline(cmd)
             conn.wait_for_ok()
-            # Send file data
-            chunks = (len(data) + 8191) // 8192
+            # Send file data, one block at a time. Each block is:
+            #   <int32 block number><int32 block length><data><int32 0>
+            # The length must be the ACTUAL bytes in this block -- the final
+            # block is short, and declaring a full block size corrupts the file.
             blocksize = 8192
+            chunks = (len(data) + blocksize - 1) // blocksize
             for n in range(0, chunks):
                 log.debug("Sending file chunk {}/{}".format(n, chunks))
-                chunk = struct.pack(">l", n) + struct.pack(">l", blocksize)
-                start = 8192 * n
-                chunk += data[start : start + 8192]
-                chunk += b"\x00\x00\x00\x00"
+                block = data[blocksize * n : blocksize * n + blocksize]
+                chunk = (
+                    struct.pack(">l", n)
+                    + struct.pack(">l", len(block))
+                    + block
+                    + b"\x00\x00\x00\x00"
+                )
                 conn.write(chunk)
                 # Expect "ok\n"
                 conn.wait_for_ok()
+                if progress:
+                    progress(n + 1, chunks)
 
             # Send finish; expect no response
             conn.write(self.UploadDidFinishCmd)
+            if progress:
+                progress(chunks, chunks)

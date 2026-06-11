@@ -18,16 +18,16 @@ class ThreeWFile(object):
             return cls.from_string(f.read())
 
     @classmethod
-    def from_string(cls, string : bytes):
+    def from_string(cls, string: bytes):
         inst = cls()
         inst.decrypt(string)
         return inst
 
-    def decrypt(self, string : bytes):
+    def decrypt(self, string: bytes):
         enc_gcode = string[0x2000:]
         aes = AES.new("@xyzprinting.com@xyzprinting.com".encode(), mode=AES.MODE_ECB)
         gcode = aes.decrypt(enc_gcode)
-        self.gcode = GCodeFile.from_string(gcode.decode(encoding='utf-8'))
+        self.gcode = GCodeFile.from_string(gcode.decode(encoding="utf-8"))
 
     def encrypt_header(self):
         key = "@xyzprinting.com".encode()

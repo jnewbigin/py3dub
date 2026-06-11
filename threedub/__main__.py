@@ -31,6 +31,13 @@ output filename ends with .3w, or conversion is specifically requested.
     ap.add_argument("outfile", nargs="?", default="", help="Output file")
     ap.add_argument("-d", "--debug", action="store_true", help="Debug logging")
     ap.add_argument(
+        "--gui",
+        dest="gui",
+        default=False,
+        action="store_true",
+        help="Launch the terminal GUI (Turbo Vision style)",
+    )
+    ap.add_argument(
         "-f",
         "--output-format",
         default=None,
@@ -283,6 +290,13 @@ def threedub(argv=None):
         list_support()
         return 0
 
+    # Launch the terminal GUI. Imported lazily so Textual stays an optional
+    # dependency -- the rest of the CLI works without it installed.
+    if args.gui:
+        from .tui import run
+
+        return run(args.device, args.model)
+
     # Validate args
     printhandler = None
     if args.start_print and args.model == "none":
@@ -399,6 +413,7 @@ def threedub(argv=None):
             print_file = ThreeWFile(intermediate)
             print_data = print_file.encrypt()
         printhandler.print_data(args.outfile, print_data)
+
 
 if __name__ == "__main__":
     threedub(sys.argv[1:])

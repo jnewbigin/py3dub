@@ -6,7 +6,7 @@ class ModelTranslator(Protocol):
     description: ClassVar[str]
 
     @classmethod
-    def implementations(cls) -> List[Type['ModelTranslator']]:
+    def implementations(cls) -> List[Type["ModelTranslator"]]:
         return [c for c in cls.__subclasses__() if c is not cls]
 
     def translate(self, gcode, data): ...
@@ -56,7 +56,7 @@ class PrinterInterface(Protocol):
         with open(path, "rb") as f:
             self.print_data(path, f.read())
 
-    def print_data(self, filename, data):
+    def print_data(self, filename, data, savetosd=False, progress=None):
         """
         Print the given data
         """
