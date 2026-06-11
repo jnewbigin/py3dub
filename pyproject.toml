@@ -14,10 +14,11 @@ packages = [{ include = "threedub" }]
 
 [tool.poetry.dependencies]
 # Adjust the Python range as needed for your project/runtime
-python = ">=3.10"
+python = ">=3.10,<4.0"
 pycryptodome = "*"
 Padding = "*"
 serial = "^0.0.97"
+textual = "^0.80"
 
 [tool.poetry.group.dev.dependencies]
 nose = "*"
@@ -25,7 +26,15 @@ black = "^25.1.0"
 isort = "^6.0.1"
 mypy = "^1.17.1"
 types-pyserial = "^3.5.0.20250822"
+textual-dev = "*"
+pytest = "*"
+pytest-textual-snapshot = "*"
 
 [tool.poetry.scripts]
-threedub = "threedub.main:threedub"
+threedub = "threedub.__main__:threedub"
+threedub-gui = "threedub.tui:run"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
 
